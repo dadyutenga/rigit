@@ -1,0 +1,234 @@
+@import "tailwindcss";
+@import "@fontsource/source-serif-4/400.css";
+@import "@fontsource/source-serif-4/600.css";
+@import "@fontsource/source-sans-3/400.css";
+@import "@fontsource/source-sans-3/600.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Source Serif 4", ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-background: #e4ebe6;
+  --color-foreground: #1c2824;
+  --color-card: #f4f7f5;
+  --color-muted: #5a675f;
+  --color-subtlest: #6d7a72;
+  --color-border: #c3d0c7;
+  --color-accent: #1c2824;
+  --color-accent-foreground: #f4f7f5;
+  --color-danger: #a33b32;
+  --color-success: #2f5d45;
+  --color-warning: #8a5a12;
+  --color-sunken: #d7e0da;
+  --color-selected: #d7e0da;
+  --color-selected-hovered: #c3d0c7;
+  --color-input-border: #8a978e;
+  --color-focus: #a33b32;
+  --color-neutral: #d7e0da;
+  --color-neutral-hovered: #c3d0c7;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+}
+
+.dark {
+  --color-background: #1c2824;
+  --color-foreground: #e7eee9;
+  --color-card: #24312c;
+  --color-muted: #b7c4bc;
+  --color-subtlest: #9aaba2;
+  --color-border: #3d4d45;
+  --color-accent: #e7eee9;
+  --color-accent-foreground: #1c2824;
+  --color-danger: #e08a82;
+  --color-success: #8fbfa4;
+  --color-warning: #e0b15a;
+  --color-sunken: #16201c;
+  --color-selected: #314039;
+  --color-selected-hovered: #3d4d45;
+  --color-input-border: #7d8d84;
+  --color-focus: #e08a82;
+  --color-neutral: #314039;
+  --color-neutral-hovered: #3d4d45;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.5;
+  background: var(--color-background);
+  color: var(--color-foreground);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+h1 {
+  font-size: 2.25rem;
+  line-height: 1.15;
+}
+
+h2 {
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+select,
+input,
+textarea {
+  font: inherit;
+}
+
+select {
+  height: 2.25rem;
+  border: 0;
+  border-bottom: 1px solid var(--color-input-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-foreground);
+  padding-inline: 0;
+}
+
+.prose-rigit {
+  max-width: 68ch;
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
+
+.prose-rigit h1,
+.prose-rigit h2,
+.prose-rigit h3 {
+  font-weight: 600;
+}
+
+.prose-rigit a,
+main a:not(:has(button)):not([class*="inline-flex"]) {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+.prose-rigit ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+
+.prose-rigit code,
+code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+}
+
+.prose-rigit code {
+  background: var(--color-neutral);
+  padding: 0.125rem 0.35rem;
+}
+
+.lozenge {
+  display: inline-flex;
+  align-items: center;
+  height: 1.25rem;
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+  font-size: 0.8125rem;
+  line-height: 1rem;
+  color: var(--color-muted);
+}
+
+.lozenge-success {
+  color: var(--color-success);
+}
+
+.lozenge-warning {
+  color: var(--color-warning);
+}
+
+.lozenge-danger {
+  color: var(--color-danger);
+}
+
+.lozenge-information {
+  color: var(--color-foreground);
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.2;
+}
+
+.tag-selected {
+  border-bottom-color: var(--color-foreground);
+  color: var(--color-foreground);
+}
+
+.write-line {
+  font-family: var(--font-serif);
+  font-size: 1.75rem;
+  line-height: 1.3;
+  width: 100%;
+  border: 0;
+  border-bottom: 2px solid var(--color-foreground);
+  background: transparent;
+  color: var(--color-foreground);
+  padding: 0.35rem 0 0.5rem;
+}
+
+.write-line::placeholder {
+  color: var(--color-subtlest);
+}
+
+.write-line:focus {
+  outline: none;
+  border-bottom-color: var(--color-danger);
+}
+
+[class*='rounded'] {
+  border-radius: 0;
+}
+
+[class*='shadow-'] {
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto;
+    transition: none !important;
+  }
+}

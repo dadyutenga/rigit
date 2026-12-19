@@ -1,0 +1,139 @@
+package auth
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+
+	"github.com/dadi/rigit/internal/httpx"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type Handler struct {
+	service *Service
+	cookies CookieConfig
+	limiter *RateLimiter
+}
+
+func NewHandler(service *Service, cookies CookieConfig, limiter *RateLimiter) *Handler {
+	return &Handler{service: service, cookies: cookies, limiter: limiter}
+}
+
+type credentialsRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+type userResponse struct {
+	ID    string `json:"id"`
+	Email string `json:"email"`
+}
+
+func (h *Handler) CSRF(w http.ResponseWriter, r *http.Request) {
+	token, _, err := NewToken()
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not create CSRF token")
+		return
+	}
+	SetCSRFCookie(w, h.cookies, token)
+	httpx.JSON(w, http.StatusOK, map[string]string{"csrf_token": token})
+}
+
+func (h *Handler) SetupStatus(w http.ResponseWriter, r *http.Request) {
+	needsSetup, err := h.service.NeedsSetup(r.Context())
+	if err != nil {
+		slog.Error("setup status", "err", err)
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not check setup status")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]bool{"needs_setup": needsSetup})
+}
+
+func (h *Handler) Setup(w http.ResponseWriter, r *http.Request) {
+	var req credentialsRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON")
+		return
+	}
+
+	user, err := h.service.CreateOwner(r.Context(), req.Email, req.Password)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrSetupComplete):
+			httpx.Error(w, http.StatusConflict, "setup_complete", "The owner account already exists")
+		case errors.Is(err, ErrValidation):
+			httpx.Error(w, http.StatusBadRequest, "validation_error", strings.TrimPrefix(err.Error(), ErrValidation.Error()+": "))
+		default:
+			slog.Error("setup owner", "err", err)
+			httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not create the owner account")
+		}
+		return
+	}
+
+	if err := h.issueSession(w, r, req.Email, req.Password); err != nil {
+		slog.Error("setup login", "err", err)
+		httpx.JSON(w, http.StatusCreated, userResponse{ID: uuidString(user.ID), Email: user.Email})
+		return
+	}
+}
+
+func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
+	if !h.limiter.Allow(ClientIP(r)) {
+		httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "Too many login attempts. Try again later.")
+		return
+	}
+
+	var req credentialsRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON")
+		return
+	}
+
+	if err := h.issueSession(w, r, req.Email, req.Password); err != nil {
+		if errors.Is(err, ErrInvalidCredentials) {
+			httpx.Error(w, http.StatusUnauthorized, "invalid_credentials", "Email or password is incorrect")
+			return
+		}
+		slog.Error("login", "err", err)
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not log in")
+	}
+}
+
+func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
+	cookie, err := r.Cookie(SessionCookieName)
+	if err == nil {
+		if err := h.service.Logout(r.Context(), cookie.Value); err != nil {
+			slog.Error("logout", "err", err)
+		}
+	}
+	ClearSessionCookie(w, h.cookies)
+	httpx.JSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
+	user, ok := UserFromContext(r.Context())
+	if !ok {
+		httpx.Error(w, http.StatusUnauthorized, "unauthenticated", "Authentication required")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, userResponse{ID: uuidString(user.ID), Email: user.Email})
+}
+
+func (h *Handler) issueSession(w http.ResponseWriter, r *http.Request, email, password string) error {
+	user, token, _, err := h.service.Login(r.Context(), email, password)
+	if err != nil {
+		return err
+	}
+	SetSessionCookie(w, h.cookies, token)
+	httpx.JSON(w, http.StatusOK, userResponse{ID: uuidString(user.ID), Email: user.Email})
+	return nil
+}
+
+func uuidString(id pgtype.UUID) string {
+	if !id.Valid {
+		return ""
+	}
+	return uuid.UUID(id.Bytes).String()
+}

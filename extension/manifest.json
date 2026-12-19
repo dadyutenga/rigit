@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "RigIT Capture",
+  "version": "1.0.0",
+  "description": "Save the current page to RigIT as a bookmark or inspiration.",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Capture to RigIT"
+  },
+  "options_page": "options.html",
+  "permissions": ["storage", "activeTab"],
+  "host_permissions": ["http://localhost:8088/*", "https://*/*", "http://*/*"]
+}

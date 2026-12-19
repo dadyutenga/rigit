@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>RigIT Capture options</title>
+    <style>
+      body { font-family: Inter, system-ui, sans-serif; max-width: 480px; margin: 32px auto; }
+      label { display: block; margin: 12px 0 4px; }
+      input, button { width: 100%; box-sizing: border-box; padding: 8px; }
+    </style>
+  </head>
+  <body>
+    <h1>RigIT Capture</h1>
+    <label>RigIT URL</label>
+    <input id="baseUrl" placeholder="http://localhost:8088" />
+    <label>API token</label>
+    <input id="token" placeholder="Paste the token from Settings" />
+    <button id="save">Save</button>
+    <p id="status"></p>
+    <script src="options.js"></script>
+  </body>
+</html>

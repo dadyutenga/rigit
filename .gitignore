@@ -1,0 +1,14 @@
+.env
+.env.local
+*.log
+.DS_Store
+
+backend/bin
+backend/tmp
+
+frontend/node_modules
+frontend/dist
+frontend/.vite
+
+postgres-data
+backups

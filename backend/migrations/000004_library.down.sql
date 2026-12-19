@@ -1,0 +1,32 @@
+DROP TABLE IF EXISTS activity_events;
+DROP TABLE IF EXISTS templates;
+DROP TABLE IF EXISTS goal_milestones;
+DROP TABLE IF EXISTS goals;
+DROP TABLE IF EXISTS reading_items;
+DROP TABLE IF EXISTS journal_entries;
+DROP TABLE IF EXISTS reminders;
+DROP TABLE IF EXISTS task_events;
+DROP TABLE IF EXISTS task_checklist_items;
+DROP TABLE IF EXISTS knowledge_links;
+DROP TABLE IF EXISTS knowledge_versions;
+DROP TABLE IF EXISTS file_links;
+DROP TABLE IF EXISTS file_tags;
+ALTER TABLE knowledge_items DROP CONSTRAINT IF EXISTS knowledge_items_cover_fk;
+DROP TABLE IF EXISTS files;
+ALTER TABLE knowledge_items DROP CONSTRAINT IF EXISTS knowledge_items_folder_fk;
+DROP TABLE IF EXISTS folders;
+ALTER TABLE projects DROP COLUMN IF EXISTS deleted_at;
+ALTER TABLE tasks DROP COLUMN IF EXISTS deleted_at;
+ALTER TABLE tasks DROP COLUMN IF EXISTS recurrence_rule;
+ALTER TABLE tasks DROP COLUMN IF EXISTS recurrence;
+ALTER TABLE tasks DROP COLUMN IF EXISTS due_at;
+ALTER TABLE tasks DROP COLUMN IF EXISTS parent_id;
+ALTER TABLE knowledge_items DROP COLUMN IF EXISTS deleted_at;
+ALTER TABLE knowledge_items DROP COLUMN IF EXISTS cover_file_id;
+ALTER TABLE knowledge_items DROP COLUMN IF EXISTS is_favorite;
+ALTER TABLE knowledge_items DROP COLUMN IF EXISTS category;
+ALTER TABLE knowledge_items DROP COLUMN IF EXISTS folder_id;
+ALTER TABLE knowledge_items DROP CONSTRAINT IF EXISTS knowledge_items_type_check;
+ALTER TABLE knowledge_items
+    ADD CONSTRAINT knowledge_items_type_check
+    CHECK (type IN ('note', 'inspiration', 'bookmark'));

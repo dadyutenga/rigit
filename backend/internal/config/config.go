@@ -1,0 +1,98 @@
+package config
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Config struct {
+	HTTPAddr          string
+	DatabaseURL       string
+	MigrationsPath    string
+	CORSOrigins       []string
+	CookieSecure      bool
+	CookieDomain      string
+	SessionTTL        time.Duration
+	BootstrapEmail    string
+	BootstrapPassword string
+	LogLevel          string
+	StoragePath       string
+	R2Endpoint        string
+	R2Bucket          string
+	R2AccessKeyID     string
+	R2SecretAccessKey string
+	R2Region          string
+}
+
+func Load() (Config, error) {
+	cfg := Config{
+		HTTPAddr:          getenv("HTTP_ADDR", ":8080"),
+		DatabaseURL:       os.Getenv("DATABASE_URL"),
+		MigrationsPath:    getenv("MIGRATIONS_PATH", "migrations"),
+		CookieSecure:      getenvBool("COOKIE_SECURE", false),
+		CookieDomain:      os.Getenv("COOKIE_DOMAIN"),
+		SessionTTL:        getenvDuration("SESSION_TTL", 14*24*time.Hour),
+		BootstrapEmail:    strings.TrimSpace(strings.ToLower(os.Getenv("BOOTSTRAP_EMAIL"))),
+		BootstrapPassword: os.Getenv("BOOTSTRAP_PASSWORD"),
+		LogLevel:          getenv("LOG_LEVEL", "info"),
+		StoragePath:       getenv("STORAGE_PATH", "data/files"),
+		R2Endpoint:        strings.TrimRight(getenv("R2_ENDPOINT", ""), "/"),
+		R2Bucket:          getenv("R2_BUCKET", ""),
+		R2AccessKeyID:     getenv("R2_ACCESS_KEY_ID", ""),
+		R2SecretAccessKey: getenv("R2_SECRET_ACCESS_KEY", ""),
+		R2Region:          getenv("R2_REGION", "auto"),
+	}
+
+	if cfg.DatabaseURL == "" {
+		return Config{}, fmt.Errorf("DATABASE_URL is required")
+	}
+	if cfg.R2Endpoint != "" || cfg.R2Bucket != "" || cfg.R2AccessKeyID != "" || cfg.R2SecretAccessKey != "" {
+		if cfg.R2Endpoint == "" || cfg.R2Bucket == "" || cfg.R2AccessKeyID == "" || cfg.R2SecretAccessKey == "" {
+			return Config{}, fmt.Errorf("R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID, and R2_SECRET_ACCESS_KEY are all required for object storage")
+		}
+	}
+
+	origins := getenv("CORS_ORIGINS", "http://localhost:5173")
+	for _, origin := range strings.Split(origins, ",") {
+		origin = strings.TrimSpace(origin)
+		if origin != "" {
+			cfg.CORSOrigins = append(cfg.CORSOrigins, origin)
+		}
+	}
+
+	return cfg, nil
+}
+
+func getenv(key, fallback string) string {
+	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func getenvBool(key string, fallback bool) bool {
+	value := strings.TrimSpace(os.Getenv(key))
+	if value == "" {
+		return fallback
+	}
+	parsed, err := strconv.ParseBool(value)
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}
+
+func getenvDuration(key string, fallback time.Duration) time.Duration {
+	value := strings.TrimSpace(os.Getenv(key))
+	if value == "" {
+		return fallback
+	}
+	parsed, err := time.ParseDuration(value)
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}

@@ -1,0 +1,17 @@
+{
+  "name": "RigIT",
+  "short_name": "RigIT",
+  "description": "Personal productivity and knowledge management",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#e4ebe6",
+  "theme_color": "#e4ebe6",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

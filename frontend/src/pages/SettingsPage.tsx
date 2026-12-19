@@ -1,0 +1,128 @@
+import { useEffect, useState } from 'react'
+import { api, downloadExport, type Analytics, type ApiToken, type Tag } from '@/lib/api'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+
+export function SettingsPage() {
+  const [dark, setDark] = useState(document.documentElement.classList.contains('dark'))
+  const [tags, setTags] = useState<Tag[]>([])
+  const [tokens, setTokens] = useState<ApiToken[]>([])
+  const [tokenName, setTokenName] = useState('Browser extension')
+  const [createdToken, setCreatedToken] = useState('')
+  const [analytics, setAnalytics] = useState<Analytics | null>(null)
+  const [importMessage, setImportMessage] = useState('')
+
+  useEffect(() => {
+    void api.listTags().then(setTags)
+    void api.listTokens().then(setTokens)
+    void api.analytics().then(setAnalytics)
+  }, [])
+
+  function toggleTheme() {
+    const next = !dark
+    setDark(next)
+    document.documentElement.classList.toggle('dark', next)
+    localStorage.setItem('rigit-theme', next ? 'dark' : 'light')
+  }
+
+  async function createToken() {
+    const token = await api.createToken(tokenName)
+    setCreatedToken(token.token ?? '')
+    setTokens(await api.listTokens())
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1>Settings</h1>
+        <p className="mt-1 text-sm">Appearance, tags, export, calendar, and the browser extension.</p>
+      </div>
+      <Card className="space-y-3">
+        <h2>Appearance</h2>
+        <Button variant="outline" onClick={toggleTheme}>
+          {dark ? 'Switch to light mode' : 'Switch to dark mode'}
+        </Button>
+      </Card>
+      <Card className="space-y-3">
+        <h2>Export</h2>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => void downloadExport('json')}>
+            Export JSON
+          </Button>
+          <Button variant="outline" onClick={() => void downloadExport('markdown')}>
+            Export Markdown
+          </Button>
+          <a href="/api/v1/calendar.ics">
+            <Button variant="outline">Download iCal</Button>
+          </a>
+        </div>
+      </Card>
+      <Card className="space-y-3">
+        <h2>Import</h2>
+        <p className="text-sm text-muted">Import Markdown, JSON, or a ZIP of Markdown notes.</p>
+        <input
+          type="file"
+          accept=".md,.markdown,.txt,.json,.zip"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (!file) return
+            void api.importWorkspace(file).then((result) => setImportMessage(`Imported ${result.imported} items`))
+          }}
+        />
+        {importMessage ? <p className="text-sm text-muted">{importMessage}</p> : null}
+      </Card>
+      <Card className="space-y-3">
+        <h2>Storage</h2>
+        {analytics ? (
+          <div className="space-y-2 text-sm">
+            <p>
+              {analytics.file_count} files, {(analytics.total_bytes / (1024 * 1024)).toFixed(1)} MB
+            </p>
+            <ul className="space-y-1 text-muted">
+              {analytics.by_extension.map((row) => (
+                <li key={row.extension || 'none'}>
+                  {row.extension || 'unknown'}, {row.count}, {(row.size_bytes / 1024).toFixed(1)} KB
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p className="text-sm text-muted">No files stored yet.</p>
+        )}
+      </Card>
+      <Card className="space-y-3">
+        <h2>Browser extension tokens</h2>
+        <p className="text-sm text-muted">Create a token, then paste it into the RigIT extension options. The raw token is shown only once.</p>
+        <div className="flex gap-2">
+          <Input value={tokenName} onChange={(event) => setTokenName(event.target.value)} />
+          <Button onClick={() => void createToken()}>Create token</Button>
+        </div>
+        {createdToken ? <p className="break-all rounded-md border border-border p-3 text-xs">{createdToken}</p> : null}
+        <ul className="space-y-2 text-sm">
+          {tokens.map((token) => (
+            <li key={token.id} className="flex items-center justify-between">
+              <span>{token.name}</span>
+              <Button size="sm" variant="ghost" onClick={() => void api.deleteToken(token.id).then(() => api.listTokens().then(setTokens))}>
+                Revoke
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      <Card>
+        <h2>Tags</h2>
+        <ul className="mt-3 space-y-2 text-sm">
+          {tags.map((tag) => (
+            <li key={tag.id} className="flex items-center justify-between">
+              <span>{tag.name}</span>
+              <Button size="sm" variant="ghost" onClick={() => void api.deleteTag(tag.id).then(() => api.listTags().then(setTags))}>
+                Delete
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </div>
+  )
+}
