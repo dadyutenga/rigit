@@ -14,19 +14,28 @@ export function KnowledgePage() {
   const [items, setItems] = useState<KnowledgeItem[]>([])
   const [folders, setFolders] = useState<Folder[]>([])
   const [folderName, setFolderName] = useState('')
+  const [hasMore, setHasMore] = useState(false)
   const folderId = params.get('folder_id') ?? ''
+  const pageSize = 40
 
-  async function load() {
+  async function load(offset = 0) {
     const [nextItems, nextFolders] = await Promise.all([
-      api.listKnowledge(type === 'all' ? {} : { type }),
-      api.listFolders('notes'),
+      api.listKnowledge({
+        type: type === 'all' ? undefined : type,
+        folder_id: folderId || undefined,
+        summary: 'true',
+        limit: String(pageSize),
+        offset: String(offset),
+      }),
+      offset === 0 ? api.listFolders('notes') : Promise.resolve(folders),
     ])
-    setItems(folderId ? nextItems.filter((item) => item.folder_id === folderId) : nextItems)
-    setFolders(nextFolders)
+    setItems((current) => (offset === 0 ? nextItems : [...current, ...nextItems]))
+    setHasMore(nextItems.length === pageSize)
+    if (offset === 0) setFolders(nextFolders)
   }
 
   useEffect(() => {
-    void load()
+    void load(0)
   }, [type, folderId])
 
   async function onCreateFolder(event: FormEvent) {
@@ -90,13 +99,18 @@ export function KnowledgePage() {
                   </a>
                 ) : null}
               </div>
-              <Button size="sm" variant="ghost" onClick={() => void api.archiveKnowledge(item.id).then(load)}>
+              <Button size="sm" variant="ghost" onClick={() => void api.archiveKnowledge(item.id).then(() => load(0))}>
                 Archive
               </Button>
             </div>
           </Card>
         ))}
       </div>
+      {hasMore ? (
+        <Button variant="outline" onClick={() => void load(items.length)}>
+          Load more
+        </Button>
+      ) : null}
     </div>
   )
 }

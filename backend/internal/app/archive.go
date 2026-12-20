@@ -23,7 +23,9 @@ func (h *Handler) Archive(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load archive")
 		return
 	}
-	knowledgeRows, err := h.q.ListKnowledge(r.Context(), sqlcdb.ListKnowledgeParams{UserID: user.ID, ArchivedOnly: true})
+	knowledgeRows, err := h.q.ListKnowledge(r.Context(), sqlcdb.ListKnowledgeParams{
+		UserID: user.ID, ArchivedOnly: true, Summary: true, PageLimit: 200, PageOffset: 0,
+	})
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load archive")
 		return
@@ -40,24 +42,20 @@ func (h *Handler) Archive(w http.ResponseWriter, r *http.Request) {
 		Knowledge: make([]knowledgeView, 0, len(knowledgeRows)),
 		Projects:  make([]projectView, 0, len(projectRows)),
 	}
-	for _, row := range taskRows {
-		item, err := h.mapTask(r, user.ID, row.ID, row.ProjectID, row.Title, row.Description, row.Status, row.Priority, row.DueDate, row.CompletedAt, row.CreatedAt, row.UpdatedAt, row.ArchivedAt)
-		if err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load archive")
-			return
-		}
-		view.Tasks = append(view.Tasks, item)
+	taskViews, err := h.mapTaskList(r, user.ID, taskItemsFromList(taskRows))
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load archive")
+		return
 	}
-	for _, row := range knowledgeRows {
-		item, err := h.mapKnowledge(r, user.ID, row.ID, row.ProjectID, row.Type, row.Title, row.Content, row.SourceUrl, row.IsPinned, row.CreatedAt, row.UpdatedAt, row.ArchivedAt)
-		if err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load archive")
-			return
-		}
-		view.Knowledge = append(view.Knowledge, item)
+	view.Tasks = taskViews
+	knowledgeViews, err := h.mapKnowledgeList(r, user.ID, knowledgeItemsFromList(knowledgeRows))
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load archive")
+		return
 	}
+	view.Knowledge = knowledgeViews
 	for _, row := range projectRows {
-		view.Projects = append(view.Projects, mapProject(row))
+		view.Projects = append(view.Projects, mapProject(row.ID, row.Name, row.Description, row.Status, row.CreatedAt, row.UpdatedAt))
 	}
 	httpx.JSON(w, http.StatusOK, view)
 }

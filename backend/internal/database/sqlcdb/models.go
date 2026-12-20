@@ -8,6 +8,16 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type ActivityEvent struct {
+	ID         pgtype.UUID        `json:"id"`
+	UserID     pgtype.UUID        `json:"user_id"`
+	Kind       string             `json:"kind"`
+	EntityType string             `json:"entity_type"`
+	EntityID   pgtype.UUID        `json:"entity_id"`
+	Title      string             `json:"title"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
+
 type ApiToken struct {
 	ID         pgtype.UUID        `json:"id"`
 	UserID     pgtype.UUID        `json:"user_id"`
@@ -15,6 +25,80 @@ type ApiToken struct {
 	TokenHash  string             `json:"token_hash"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	LastUsedAt pgtype.Timestamptz `json:"last_used_at"`
+}
+
+type File struct {
+	ID              pgtype.UUID        `json:"id"`
+	UserID          pgtype.UUID        `json:"user_id"`
+	FolderID        pgtype.UUID        `json:"folder_id"`
+	ProjectID       pgtype.UUID        `json:"project_id"`
+	Name            string             `json:"name"`
+	OriginalName    string             `json:"original_name"`
+	Extension       string             `json:"extension"`
+	MimeType        string             `json:"mime_type"`
+	SizeBytes       int64              `json:"size_bytes"`
+	StorageKey      string             `json:"storage_key"`
+	Description     *string            `json:"description"`
+	ExtractedText   *string            `json:"extracted_text"`
+	Width           *int32             `json:"width"`
+	Height          *int32             `json:"height"`
+	DurationSeconds *int32             `json:"duration_seconds"`
+	IsPinned        bool               `json:"is_pinned"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt       pgtype.Timestamptz `json:"deleted_at"`
+	SearchVector    interface{}        `json:"search_vector"`
+}
+
+type FileLink struct {
+	FileID          pgtype.UUID `json:"file_id"`
+	KnowledgeItemID pgtype.UUID `json:"knowledge_item_id"`
+	ProjectID       pgtype.UUID `json:"project_id"`
+	TaskID          pgtype.UUID `json:"task_id"`
+}
+
+type FileTag struct {
+	FileID pgtype.UUID `json:"file_id"`
+	TagID  pgtype.UUID `json:"tag_id"`
+}
+
+type Folder struct {
+	ID        pgtype.UUID        `json:"id"`
+	UserID    pgtype.UUID        `json:"user_id"`
+	ParentID  pgtype.UUID        `json:"parent_id"`
+	Scope     string             `json:"scope"`
+	Name      string             `json:"name"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt pgtype.Timestamptz `json:"deleted_at"`
+}
+
+type Goal struct {
+	ID          pgtype.UUID        `json:"id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	Title       string             `json:"title"`
+	Description *string            `json:"description"`
+	Status      string             `json:"status"`
+	TargetDate  pgtype.Date        `json:"target_date"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+}
+
+type GoalMilestone struct {
+	ID       pgtype.UUID `json:"id"`
+	GoalID   pgtype.UUID `json:"goal_id"`
+	Title    string      `json:"title"`
+	IsDone   bool        `json:"is_done"`
+	Position int32       `json:"position"`
+}
+
+type JournalEntry struct {
+	ID        pgtype.UUID        `json:"id"`
+	UserID    pgtype.UUID        `json:"user_id"`
+	EntryDate pgtype.Date        `json:"entry_date"`
+	Content   string             `json:"content"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
 type KnowledgeItem struct {
@@ -30,11 +114,30 @@ type KnowledgeItem struct {
 	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
 	ArchivedAt   pgtype.Timestamptz `json:"archived_at"`
 	SearchVector interface{}        `json:"search_vector"`
+	FolderID     pgtype.UUID        `json:"folder_id"`
+	Category     *string            `json:"category"`
+	IsFavorite   bool               `json:"is_favorite"`
+	CoverFileID  pgtype.UUID        `json:"cover_file_id"`
+	DeletedAt    pgtype.Timestamptz `json:"deleted_at"`
 }
 
 type KnowledgeItemTag struct {
 	KnowledgeItemID pgtype.UUID `json:"knowledge_item_id"`
 	TagID           pgtype.UUID `json:"tag_id"`
+}
+
+type KnowledgeLink struct {
+	SourceID pgtype.UUID `json:"source_id"`
+	TargetID pgtype.UUID `json:"target_id"`
+}
+
+type KnowledgeVersion struct {
+	ID              pgtype.UUID        `json:"id"`
+	KnowledgeItemID pgtype.UUID        `json:"knowledge_item_id"`
+	UserID          pgtype.UUID        `json:"user_id"`
+	Title           string             `json:"title"`
+	Content         *string            `json:"content"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 }
 
 type Project struct {
@@ -45,6 +148,30 @@ type Project struct {
 	Status      string             `json:"status"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
+}
+
+type ReadingItem struct {
+	ID        pgtype.UUID        `json:"id"`
+	UserID    pgtype.UUID        `json:"user_id"`
+	Kind      string             `json:"kind"`
+	Title     string             `json:"title"`
+	Author    *string            `json:"author"`
+	SourceUrl *string            `json:"source_url"`
+	Status    string             `json:"status"`
+	Notes     *string            `json:"notes"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
+type Reminder struct {
+	ID        pgtype.UUID        `json:"id"`
+	UserID    pgtype.UUID        `json:"user_id"`
+	TaskID    pgtype.UUID        `json:"task_id"`
+	Title     string             `json:"title"`
+	RemindAt  pgtype.Timestamptz `json:"remind_at"`
+	IsDone    bool               `json:"is_done"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
 type Tag struct {
@@ -55,24 +182,56 @@ type Tag struct {
 }
 
 type Task struct {
-	ID           pgtype.UUID        `json:"id"`
-	UserID       pgtype.UUID        `json:"user_id"`
-	ProjectID    pgtype.UUID        `json:"project_id"`
-	Title        string             `json:"title"`
-	Description  *string            `json:"description"`
-	Status       string             `json:"status"`
-	Priority     string             `json:"priority"`
-	DueDate      pgtype.Date        `json:"due_date"`
-	CompletedAt  pgtype.Timestamptz `json:"completed_at"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
-	ArchivedAt   pgtype.Timestamptz `json:"archived_at"`
-	SearchVector interface{}        `json:"search_vector"`
+	ID             pgtype.UUID        `json:"id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	Title          string             `json:"title"`
+	Description    *string            `json:"description"`
+	Status         string             `json:"status"`
+	Priority       string             `json:"priority"`
+	DueDate        pgtype.Date        `json:"due_date"`
+	CompletedAt    pgtype.Timestamptz `json:"completed_at"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	ArchivedAt     pgtype.Timestamptz `json:"archived_at"`
+	SearchVector   interface{}        `json:"search_vector"`
+	ParentID       pgtype.UUID        `json:"parent_id"`
+	DueAt          pgtype.Timestamptz `json:"due_at"`
+	Recurrence     string             `json:"recurrence"`
+	RecurrenceRule *string            `json:"recurrence_rule"`
+	DeletedAt      pgtype.Timestamptz `json:"deleted_at"`
+}
+
+type TaskChecklistItem struct {
+	ID        pgtype.UUID        `json:"id"`
+	TaskID    pgtype.UUID        `json:"task_id"`
+	Title     string             `json:"title"`
+	IsDone    bool               `json:"is_done"`
+	Position  int32              `json:"position"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type TaskEvent struct {
+	ID        pgtype.UUID        `json:"id"`
+	TaskID    pgtype.UUID        `json:"task_id"`
+	UserID    pgtype.UUID        `json:"user_id"`
+	Kind      string             `json:"kind"`
+	Detail    *string            `json:"detail"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
 type TaskTag struct {
 	TaskID pgtype.UUID `json:"task_id"`
 	TagID  pgtype.UUID `json:"tag_id"`
+}
+
+type Template struct {
+	ID        pgtype.UUID        `json:"id"`
+	UserID    pgtype.UUID        `json:"user_id"`
+	Kind      string             `json:"kind"`
+	Name      string             `json:"name"`
+	Content   string             `json:"content"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
 type User struct {

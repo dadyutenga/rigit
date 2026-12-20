@@ -25,7 +25,8 @@ WHERE t.token_hash = $1;
 -- name: TouchAPIToken :exec
 UPDATE api_tokens
 SET last_used_at = NOW()
-WHERE id = $1;
+WHERE id = $1
+  AND (last_used_at IS NULL OR last_used_at < NOW() - INTERVAL '1 minute');
 
 -- name: DeleteAPIToken :exec
 DELETE FROM api_tokens

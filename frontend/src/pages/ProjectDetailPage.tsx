@@ -18,7 +18,7 @@ export function ProjectDetailPage() {
     const [nextProject, nextTasks, nextItems, nextFiles] = await Promise.all([
       api.getProject(id),
       api.listTasks({ project_id: id }),
-      api.listKnowledge({ project_id: id }),
+      api.listKnowledge({ project_id: id, summary: 'true', limit: '100' }),
       api.listFiles(),
     ])
     setProject(nextProject)

@@ -12,24 +12,29 @@ import (
 )
 
 const listAllKnowledgeForExport = `-- name: ListAllKnowledgeForExport :many
-SELECT id, user_id, project_id, type, title, content, source_url, is_pinned, created_at, updated_at, archived_at
+SELECT id, user_id, project_id, type, title, content, source_url, is_pinned, created_at, updated_at, archived_at,
+       folder_id, category, is_favorite, cover_file_id
 FROM knowledge_items
-WHERE user_id = $1
+WHERE user_id = $1 AND deleted_at IS NULL
 ORDER BY created_at ASC
 `
 
 type ListAllKnowledgeForExportRow struct {
-	ID         pgtype.UUID        `json:"id"`
-	UserID     pgtype.UUID        `json:"user_id"`
-	ProjectID  pgtype.UUID        `json:"project_id"`
-	Type       string             `json:"type"`
-	Title      string             `json:"title"`
-	Content    *string            `json:"content"`
-	SourceUrl  *string            `json:"source_url"`
-	IsPinned   bool               `json:"is_pinned"`
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
-	ArchivedAt pgtype.Timestamptz `json:"archived_at"`
+	ID          pgtype.UUID        `json:"id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	ProjectID   pgtype.UUID        `json:"project_id"`
+	Type        string             `json:"type"`
+	Title       string             `json:"title"`
+	Content     *string            `json:"content"`
+	SourceUrl   *string            `json:"source_url"`
+	IsPinned    bool               `json:"is_pinned"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	ArchivedAt  pgtype.Timestamptz `json:"archived_at"`
+	FolderID    pgtype.UUID        `json:"folder_id"`
+	Category    *string            `json:"category"`
+	IsFavorite  bool               `json:"is_favorite"`
+	CoverFileID pgtype.UUID        `json:"cover_file_id"`
 }
 
 func (q *Queries) ListAllKnowledgeForExport(ctx context.Context, userID pgtype.UUID) ([]ListAllKnowledgeForExportRow, error) {
@@ -53,6 +58,10 @@ func (q *Queries) ListAllKnowledgeForExport(ctx context.Context, userID pgtype.U
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ArchivedAt,
+			&i.FolderID,
+			&i.Category,
+			&i.IsFavorite,
+			&i.CoverFileID,
 		); err != nil {
 			return nil, err
 		}
@@ -71,15 +80,25 @@ WHERE user_id = $1
 ORDER BY created_at ASC
 `
 
-func (q *Queries) ListAllProjectsForExport(ctx context.Context, userID pgtype.UUID) ([]Project, error) {
+type ListAllProjectsForExportRow struct {
+	ID          pgtype.UUID        `json:"id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	Name        string             `json:"name"`
+	Description *string            `json:"description"`
+	Status      string             `json:"status"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) ListAllProjectsForExport(ctx context.Context, userID pgtype.UUID) ([]ListAllProjectsForExportRow, error) {
 	rows, err := q.db.Query(ctx, listAllProjectsForExport, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Project{}
+	items := []ListAllProjectsForExportRow{}
 	for rows.Next() {
-		var i Project
+		var i ListAllProjectsForExportRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
@@ -155,25 +174,30 @@ func (q *Queries) ListAllTasksForExport(ctx context.Context, userID pgtype.UUID)
 }
 
 const recentKnowledge = `-- name: RecentKnowledge :many
-SELECT id, user_id, project_id, type, title, content, source_url, is_pinned, created_at, updated_at, archived_at
+SELECT id, user_id, project_id, type, title, coalesce(left(content, 240), '') AS content, source_url, is_pinned, created_at, updated_at, archived_at,
+       folder_id, category, is_favorite, cover_file_id
 FROM knowledge_items
-WHERE user_id = $1 AND archived_at IS NULL
+WHERE user_id = $1 AND archived_at IS NULL AND deleted_at IS NULL
 ORDER BY updated_at DESC
 LIMIT 8
 `
 
 type RecentKnowledgeRow struct {
-	ID         pgtype.UUID        `json:"id"`
-	UserID     pgtype.UUID        `json:"user_id"`
-	ProjectID  pgtype.UUID        `json:"project_id"`
-	Type       string             `json:"type"`
-	Title      string             `json:"title"`
-	Content    *string            `json:"content"`
-	SourceUrl  *string            `json:"source_url"`
-	IsPinned   bool               `json:"is_pinned"`
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
-	ArchivedAt pgtype.Timestamptz `json:"archived_at"`
+	ID          pgtype.UUID        `json:"id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	ProjectID   pgtype.UUID        `json:"project_id"`
+	Type        string             `json:"type"`
+	Title       string             `json:"title"`
+	Content     interface{}        `json:"content"`
+	SourceUrl   *string            `json:"source_url"`
+	IsPinned    bool               `json:"is_pinned"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	ArchivedAt  pgtype.Timestamptz `json:"archived_at"`
+	FolderID    pgtype.UUID        `json:"folder_id"`
+	Category    *string            `json:"category"`
+	IsFavorite  bool               `json:"is_favorite"`
+	CoverFileID pgtype.UUID        `json:"cover_file_id"`
 }
 
 func (q *Queries) RecentKnowledge(ctx context.Context, userID pgtype.UUID) ([]RecentKnowledgeRow, error) {
@@ -197,6 +221,10 @@ func (q *Queries) RecentKnowledge(ctx context.Context, userID pgtype.UUID) ([]Re
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ArchivedAt,
+			&i.FolderID,
+			&i.Category,
+			&i.IsFavorite,
+			&i.CoverFileID,
 		); err != nil {
 			return nil, err
 		}
@@ -209,15 +237,15 @@ func (q *Queries) RecentKnowledge(ctx context.Context, userID pgtype.UUID) ([]Re
 }
 
 const searchKnowledge = `-- name: SearchKnowledge :many
-SELECT id, type, title, content, source_url, updated_at
+SELECT id, type, title, coalesce(left(content, 240), '') AS content, source_url, updated_at
 FROM knowledge_items
 WHERE user_id = $1
   AND archived_at IS NULL
+  AND deleted_at IS NULL
   AND ($2::text IS NULL OR type = $2)
   AND (
     search_vector @@ plainto_tsquery('english', $3)
     OR title ILIKE '%' || $3 || '%'
-    OR coalesce(content, '') ILIKE '%' || $3 || '%'
     OR coalesce(source_url, '') ILIKE '%' || $3 || '%'
   )
   AND (
@@ -242,7 +270,7 @@ type SearchKnowledgeRow struct {
 	ID        pgtype.UUID        `json:"id"`
 	Type      string             `json:"type"`
 	Title     string             `json:"title"`
-	Content   *string            `json:"content"`
+	Content   interface{}        `json:"content"`
 	SourceUrl *string            `json:"source_url"`
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
@@ -336,10 +364,10 @@ SELECT id, title, description, status, updated_at
 FROM tasks
 WHERE user_id = $1
   AND archived_at IS NULL
+  AND deleted_at IS NULL
   AND (
     search_vector @@ plainto_tsquery('english', $2)
     OR title ILIKE '%' || $2 || '%'
-    OR coalesce(description, '') ILIKE '%' || $2 || '%'
   )
   AND (
     $3::uuid IS NULL

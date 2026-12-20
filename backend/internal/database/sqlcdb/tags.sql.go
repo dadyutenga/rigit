@@ -215,6 +215,54 @@ func (q *Queries) ListTagsForKnowledge(ctx context.Context, arg ListTagsForKnowl
 	return items, nil
 }
 
+const listTagsForKnowledgeIDs = `-- name: ListTagsForKnowledgeIDs :many
+SELECT kt.knowledge_item_id, t.id, t.user_id, t.name, t.created_at
+FROM tags t
+JOIN knowledge_item_tags kt ON kt.tag_id = t.id
+WHERE t.user_id = $1
+  AND kt.knowledge_item_id = ANY($2::uuid[])
+ORDER BY t.name
+`
+
+type ListTagsForKnowledgeIDsParams struct {
+	UserID       pgtype.UUID   `json:"user_id"`
+	KnowledgeIds []pgtype.UUID `json:"knowledge_ids"`
+}
+
+type ListTagsForKnowledgeIDsRow struct {
+	KnowledgeItemID pgtype.UUID        `json:"knowledge_item_id"`
+	ID              pgtype.UUID        `json:"id"`
+	UserID          pgtype.UUID        `json:"user_id"`
+	Name            string             `json:"name"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) ListTagsForKnowledgeIDs(ctx context.Context, arg ListTagsForKnowledgeIDsParams) ([]ListTagsForKnowledgeIDsRow, error) {
+	rows, err := q.db.Query(ctx, listTagsForKnowledgeIDs, arg.UserID, arg.KnowledgeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTagsForKnowledgeIDsRow{}
+	for rows.Next() {
+		var i ListTagsForKnowledgeIDsRow
+		if err := rows.Scan(
+			&i.KnowledgeItemID,
+			&i.ID,
+			&i.UserID,
+			&i.Name,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTagsForTask = `-- name: ListTagsForTask :many
 SELECT t.id, t.user_id, t.name, t.created_at
 FROM tags t
@@ -238,6 +286,54 @@ func (q *Queries) ListTagsForTask(ctx context.Context, arg ListTagsForTaskParams
 	for rows.Next() {
 		var i Tag
 		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Name,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTagsForTaskIDs = `-- name: ListTagsForTaskIDs :many
+SELECT tt.task_id, t.id, t.user_id, t.name, t.created_at
+FROM tags t
+JOIN task_tags tt ON tt.tag_id = t.id
+WHERE t.user_id = $1
+  AND tt.task_id = ANY($2::uuid[])
+ORDER BY t.name
+`
+
+type ListTagsForTaskIDsParams struct {
+	UserID  pgtype.UUID   `json:"user_id"`
+	TaskIds []pgtype.UUID `json:"task_ids"`
+}
+
+type ListTagsForTaskIDsRow struct {
+	TaskID    pgtype.UUID        `json:"task_id"`
+	ID        pgtype.UUID        `json:"id"`
+	UserID    pgtype.UUID        `json:"user_id"`
+	Name      string             `json:"name"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) ListTagsForTaskIDs(ctx context.Context, arg ListTagsForTaskIDsParams) ([]ListTagsForTaskIDsRow, error) {
+	rows, err := q.db.Query(ctx, listTagsForTaskIDs, arg.UserID, arg.TaskIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTagsForTaskIDsRow{}
+	for rows.Next() {
+		var i ListTagsForTaskIDsRow
+		if err := rows.Scan(
+			&i.TaskID,
 			&i.ID,
 			&i.UserID,
 			&i.Name,

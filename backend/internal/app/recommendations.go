@@ -40,17 +40,15 @@ func (h *Handler) Recommendations(w http.ResponseWriter, r *http.Request) {
 		Notes:       []string{},
 	}
 
+	nextActions, err := h.mapTaskList(r, user.ID, taskItemsFromPriority(high))
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load recommendations")
+		return
+	}
+	view.NextActions = nextActions
 	var focusTask pgtype.UUID
-	for _, row := range high {
-		item, err := h.mapTask(r, user.ID, row.ID, row.ProjectID, row.Title, row.Description, row.Status, row.Priority, row.DueDate, row.CompletedAt, row.CreatedAt, row.UpdatedAt, row.ArchivedAt)
-		if err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load recommendations")
-			return
-		}
-		view.NextActions = append(view.NextActions, item)
-		if !focusTask.Valid {
-			focusTask = row.ID
-		}
+	if len(high) > 0 {
+		focusTask = high[0].ID
 	}
 
 	if focusTask.Valid {
@@ -63,14 +61,16 @@ func (h *Handler) Recommendations(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load recommendations")
 			return
 		}
-		for _, row := range related {
-			item, err := h.mapKnowledge(r, user.ID, row.ID, row.ProjectID, row.Type, row.Title, row.Content, row.SourceUrl, row.IsPinned, row.CreatedAt, row.UpdatedAt, row.ArchivedAt)
-			if err != nil {
-				httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load recommendations")
-				return
-			}
-			view.Related = append(view.Related, item)
+		relatedViews, err := h.mapKnowledgeList(r, user.ID, knowledgeItemsFromRelated(related))
+		if err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load recommendations")
+			return
 		}
+		if err := h.attachKnowledgeMetaBatch(r, user.ID, relatedViews); err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load recommendations")
+			return
+		}
+		view.Related = relatedViews
 	}
 
 	for _, row := range untagged {

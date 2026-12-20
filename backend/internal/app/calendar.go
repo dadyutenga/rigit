@@ -35,14 +35,10 @@ func (h *Handler) Calendar(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load calendar")
 		return
 	}
-	out := make([]taskView, 0, len(rows))
-	for _, row := range rows {
-		item, err := h.mapTask(r, user.ID, row.ID, row.ProjectID, row.Title, row.Description, row.Status, row.Priority, row.DueDate, row.CompletedAt, row.CreatedAt, row.UpdatedAt, row.ArchivedAt)
-		if err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load calendar")
-			return
-		}
-		out = append(out, item)
+	out, err := h.mapTaskList(r, user.ID, taskItemsFromRange(rows))
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load calendar")
+		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"month": month,

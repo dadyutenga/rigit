@@ -43,25 +43,17 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 
 	projectViews := make([]projectView, 0, len(projects))
 	for _, row := range projects {
-		projectViews = append(projectViews, mapProject(row))
+		projectViews = append(projectViews, mapProject(row.ID, row.Name, row.Description, row.Status, row.CreatedAt, row.UpdatedAt))
 	}
-	taskViews := make([]taskView, 0, len(tasks))
-	for _, row := range tasks {
-		item, err := h.mapTask(r, user.ID, row.ID, row.ProjectID, row.Title, row.Description, row.Status, row.Priority, row.DueDate, row.CompletedAt, row.CreatedAt, row.UpdatedAt, row.ArchivedAt)
-		if err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not export data")
-			return
-		}
-		taskViews = append(taskViews, item)
+	taskViews, err := h.mapTaskList(r, user.ID, taskItemsFromExport(tasks))
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not export data")
+		return
 	}
-	knowledgeViews := make([]knowledgeView, 0, len(knowledge))
-	for _, row := range knowledge {
-		item, err := h.mapKnowledge(r, user.ID, row.ID, row.ProjectID, row.Type, row.Title, row.Content, row.SourceUrl, row.IsPinned, row.CreatedAt, row.UpdatedAt, row.ArchivedAt)
-		if err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not export data")
-			return
-		}
-		knowledgeViews = append(knowledgeViews, item)
+	knowledgeViews, err := h.mapKnowledgeList(r, user.ID, knowledgeItemsFromExport(knowledge))
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not export data")
+		return
 	}
 
 	if format == "markdown" {

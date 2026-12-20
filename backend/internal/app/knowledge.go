@@ -84,25 +84,31 @@ func (h *Handler) ListKnowledge(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "validation_error", "tag_id is invalid")
 		return
 	}
+	folderID, err := optionalQueryUUID(r, "folder_id")
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "validation_error", "folder_id is invalid")
+		return
+	}
+	limit, offset := pageParams(r, 50, 200)
 	rows, err := h.q.ListKnowledge(r.Context(), sqlcdb.ListKnowledgeParams{
 		UserID:       user.ID,
 		ArchivedOnly: r.URL.Query().Get("archived") == "true",
 		Type:         optionalQuery(r, "type"),
 		ProjectID:    projectID,
+		FolderID:     folderID,
 		TagID:        tagID,
+		Summary:      r.URL.Query().Get("summary") == "true",
+		PageLimit:    limit,
+		PageOffset:   offset,
 	})
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not list knowledge")
 		return
 	}
-	out := make([]knowledgeView, 0, len(rows))
-	for _, row := range rows {
-		item, err := h.mapKnowledge(r, user.ID, row.ID, row.ProjectID, row.Type, row.Title, row.Content, row.SourceUrl, row.IsPinned, row.CreatedAt, row.UpdatedAt, row.ArchivedAt)
-		if err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not list knowledge")
-			return
-		}
-		out = append(out, item)
+	out, err := h.mapKnowledgeList(r, user.ID, knowledgeItemsFromList(rows))
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not list knowledge")
+		return
 	}
 	httpx.JSON(w, http.StatusOK, out)
 }

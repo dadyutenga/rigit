@@ -9,6 +9,7 @@ import (
 	"github.com/dadi/rigit/internal/httpx"
 	"github.com/dadi/rigit/internal/ids"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type projectView struct {
@@ -26,14 +27,14 @@ type projectWrite struct {
 	Status      *string `json:"status"`
 }
 
-func mapProject(row sqlcdb.Project) projectView {
+func mapProject(id pgtype.UUID, name string, description *string, status string, created, updated pgtype.Timestamptz) projectView {
 	return projectView{
-		ID:          ids.String(row.ID),
-		Name:        row.Name,
-		Description: row.Description,
-		Status:      row.Status,
-		CreatedAt:   TimeString(row.CreatedAt),
-		UpdatedAt:   TimeString(row.UpdatedAt),
+		ID:          ids.String(id),
+		Name:        name,
+		Description: description,
+		Status:      status,
+		CreatedAt:   TimeString(created),
+		UpdatedAt:   TimeString(updated),
 	}
 }
 
@@ -52,7 +53,7 @@ func (h *Handler) ListProjects(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]projectView, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, mapProject(row))
+		out = append(out, mapProject(row.ID, row.Name, row.Description, row.Status, row.CreatedAt, row.UpdatedAt))
 	}
 	httpx.JSON(w, http.StatusOK, out)
 }
@@ -93,7 +94,7 @@ func (h *Handler) CreateProject(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not create project")
 		return
 	}
-	httpx.JSON(w, http.StatusCreated, mapProject(row))
+	httpx.JSON(w, http.StatusCreated, mapProject(row.ID, row.Name, row.Description, row.Status, row.CreatedAt, row.UpdatedAt))
 }
 
 func (h *Handler) GetProject(w http.ResponseWriter, r *http.Request) {
@@ -110,7 +111,7 @@ func (h *Handler) GetProject(w http.ResponseWriter, r *http.Request) {
 		notFoundOrError(w, err, "Project not found", "Could not load project")
 		return
 	}
-	httpx.JSON(w, http.StatusOK, mapProject(row))
+	httpx.JSON(w, http.StatusOK, mapProject(row.ID, row.Name, row.Description, row.Status, row.CreatedAt, row.UpdatedAt))
 }
 
 func (h *Handler) UpdateProject(w http.ResponseWriter, r *http.Request) {
@@ -150,7 +151,7 @@ func (h *Handler) UpdateProject(w http.ResponseWriter, r *http.Request) {
 		notFoundOrError(w, err, "Project not found", "Could not update project")
 		return
 	}
-	httpx.JSON(w, http.StatusOK, mapProject(row))
+	httpx.JSON(w, http.StatusOK, mapProject(row.ID, row.Name, row.Description, row.Status, row.CreatedAt, row.UpdatedAt))
 }
 
 func (h *Handler) DeleteProject(w http.ResponseWriter, r *http.Request) {
@@ -184,7 +185,7 @@ func (h *Handler) DeleteProject(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not archive project")
 		return
 	}
-	httpx.JSON(w, http.StatusOK, mapProject(row))
+	httpx.JSON(w, http.StatusOK, mapProject(row.ID, row.Name, row.Description, row.Status, row.CreatedAt, row.UpdatedAt))
 }
 
 func (h *Handler) RestoreProject(w http.ResponseWriter, r *http.Request) {
@@ -206,5 +207,5 @@ func (h *Handler) RestoreProject(w http.ResponseWriter, r *http.Request) {
 		notFoundOrError(w, err, "Project not found", "Could not restore project")
 		return
 	}
-	httpx.JSON(w, http.StatusOK, mapProject(row))
+	httpx.JSON(w, http.StatusOK, mapProject(row.ID, row.Name, row.Description, row.Status, row.CreatedAt, row.UpdatedAt))
 }

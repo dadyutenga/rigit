@@ -90,7 +90,7 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, row := range rows {
 			hits = append(hits, searchHit{
-				ID: ids.String(row.ID), Kind: "knowledge", Type: row.Type, Title: row.Title, Snippet: snippet(row.Content), UpdatedAt: TimeString(row.UpdatedAt),
+				ID: ids.String(row.ID), Kind: "knowledge", Type: row.Type, Title: row.Title, Snippet: snippet(contentPtr(row.Content)), UpdatedAt: TimeString(row.UpdatedAt),
 			})
 		}
 	}
@@ -105,7 +105,6 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 			  AND (
 				search_vector @@ plainto_tsquery('english', $2)
 				OR name ILIKE '%' || $2 || '%'
-				OR coalesce(description, '') ILIKE '%' || $2 || '%'
 			  )
 			ORDER BY updated_at DESC
 			LIMIT 30`, user.ID, query, extension)

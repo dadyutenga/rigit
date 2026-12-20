@@ -173,53 +173,71 @@ func (q *Queries) GetKnowledge(ctx context.Context, arg GetKnowledgeParams) (Get
 }
 
 const listKnowledge = `-- name: ListKnowledge :many
-SELECT id, user_id, project_id, type, title, content, source_url, is_pinned, created_at, updated_at, archived_at
+SELECT id, user_id, project_id, type, title,
+       CASE WHEN $1::boolean THEN left(content, 240) ELSE content END AS content,
+       source_url, is_pinned, created_at, updated_at, archived_at,
+       folder_id, category, is_favorite, cover_file_id
 FROM knowledge_items
-WHERE user_id = $1
+WHERE user_id = $2
+  AND deleted_at IS NULL
   AND (
-    $2::boolean = (archived_at IS NOT NULL)
+    $3::boolean = (archived_at IS NOT NULL)
   )
-  AND ($3::text IS NULL OR type = $3)
-  AND ($4::uuid IS NULL OR project_id = $4)
+  AND ($4::text IS NULL OR type = $4)
+  AND ($5::uuid IS NULL OR project_id = $5)
+  AND ($6::uuid IS NULL OR folder_id = $6)
   AND (
-    $5::uuid IS NULL
+    $7::uuid IS NULL
     OR EXISTS (
       SELECT 1 FROM knowledge_item_tags kt
-      WHERE kt.knowledge_item_id = knowledge_items.id AND kt.tag_id = $5
+      WHERE kt.knowledge_item_id = knowledge_items.id AND kt.tag_id = $7
     )
   )
 ORDER BY is_pinned DESC, updated_at DESC
+LIMIT $9 OFFSET $8
 `
 
 type ListKnowledgeParams struct {
+	Summary      bool        `json:"summary"`
 	UserID       pgtype.UUID `json:"user_id"`
 	ArchivedOnly bool        `json:"archived_only"`
 	Type         *string     `json:"type"`
 	ProjectID    pgtype.UUID `json:"project_id"`
+	FolderID     pgtype.UUID `json:"folder_id"`
 	TagID        pgtype.UUID `json:"tag_id"`
+	PageOffset   int32       `json:"page_offset"`
+	PageLimit    int32       `json:"page_limit"`
 }
 
 type ListKnowledgeRow struct {
-	ID         pgtype.UUID        `json:"id"`
-	UserID     pgtype.UUID        `json:"user_id"`
-	ProjectID  pgtype.UUID        `json:"project_id"`
-	Type       string             `json:"type"`
-	Title      string             `json:"title"`
-	Content    *string            `json:"content"`
-	SourceUrl  *string            `json:"source_url"`
-	IsPinned   bool               `json:"is_pinned"`
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
-	ArchivedAt pgtype.Timestamptz `json:"archived_at"`
+	ID          pgtype.UUID        `json:"id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	ProjectID   pgtype.UUID        `json:"project_id"`
+	Type        string             `json:"type"`
+	Title       string             `json:"title"`
+	Content     interface{}        `json:"content"`
+	SourceUrl   *string            `json:"source_url"`
+	IsPinned    bool               `json:"is_pinned"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	ArchivedAt  pgtype.Timestamptz `json:"archived_at"`
+	FolderID    pgtype.UUID        `json:"folder_id"`
+	Category    *string            `json:"category"`
+	IsFavorite  bool               `json:"is_favorite"`
+	CoverFileID pgtype.UUID        `json:"cover_file_id"`
 }
 
 func (q *Queries) ListKnowledge(ctx context.Context, arg ListKnowledgeParams) ([]ListKnowledgeRow, error) {
 	rows, err := q.db.Query(ctx, listKnowledge,
+		arg.Summary,
 		arg.UserID,
 		arg.ArchivedOnly,
 		arg.Type,
 		arg.ProjectID,
+		arg.FolderID,
 		arg.TagID,
+		arg.PageOffset,
+		arg.PageLimit,
 	)
 	if err != nil {
 		return nil, err
@@ -240,6 +258,10 @@ func (q *Queries) ListKnowledge(ctx context.Context, arg ListKnowledgeParams) ([
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ArchivedAt,
+			&i.FolderID,
+			&i.Category,
+			&i.IsFavorite,
+			&i.CoverFileID,
 		); err != nil {
 			return nil, err
 		}

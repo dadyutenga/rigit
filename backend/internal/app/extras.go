@@ -69,6 +69,19 @@ func (h *Handler) applyKnowledgeMeta(r *http.Request, userID, id pgtype.UUID, re
 }
 
 func (h *Handler) snapshotKnowledge(r *http.Request, userID, id pgtype.UUID, title string, content *string) {
+	tag, err := h.pool.Exec(r.Context(), `
+		UPDATE knowledge_versions
+		SET title = $2, content = $3, created_at = NOW()
+		WHERE id = (
+			SELECT id FROM knowledge_versions
+			WHERE knowledge_item_id = $1
+			ORDER BY created_at DESC
+			LIMIT 1
+		)
+		AND created_at > NOW() - INTERVAL '20 seconds'`, id, title, content)
+	if err == nil && tag.RowsAffected() > 0 {
+		return
+	}
 	_, _ = h.pool.Exec(r.Context(), `
 		INSERT INTO knowledge_versions (knowledge_item_id, user_id, title, content)
 		VALUES ($1, $2, $3, $4)`, id, userID, title, content)
@@ -505,13 +518,14 @@ func (h *Handler) ListSubtasks(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load subtasks")
 		return
 	}
+	mapped, err := h.mapTaskList(r, user.ID, taskItemsFromList(rows))
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load subtasks")
+		return
+	}
 	out := []taskView{}
 	parent := ids.String(id)
-	for _, row := range rows {
-		item, err := h.mapTask(r, user.ID, row.ID, row.ProjectID, row.Title, row.Description, row.Status, row.Priority, row.DueDate, row.CompletedAt, row.CreatedAt, row.UpdatedAt, row.ArchivedAt)
-		if err != nil {
-			continue
-		}
+	for _, item := range mapped {
 		if item.ParentID != nil && *item.ParentID == parent {
 			out = append(out, item)
 		}

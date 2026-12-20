@@ -2,6 +2,7 @@ package auth
 
 import (
 	"crypto/subtle"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -45,7 +46,7 @@ func RequireAuth(service *Service) func(http.Handler) http.Handler {
 			if raw := bearerToken(r); raw != "" {
 				user, err := service.UserFromAPIToken(r.Context(), raw)
 				if err != nil {
-					httpx.Error(w, http.StatusUnauthorized, "unauthenticated", "Authentication required")
+					writeAuthError(w, err)
 					return
 				}
 				next.ServeHTTP(w, r.WithContext(WithUser(r.Context(), user)))
@@ -59,10 +60,18 @@ func RequireAuth(service *Service) func(http.Handler) http.Handler {
 			}
 			user, err := service.UserFromSession(r.Context(), cookie.Value)
 			if err != nil {
-				httpx.Error(w, http.StatusUnauthorized, "unauthenticated", "Authentication required")
+				writeAuthError(w, err)
 				return
 			}
 			next.ServeHTTP(w, r.WithContext(WithUser(r.Context(), user)))
 		})
 	}
+}
+
+func writeAuthError(w http.ResponseWriter, err error) {
+	if errors.Is(err, ErrInvalidCredentials) {
+		httpx.Error(w, http.StatusUnauthorized, "unauthenticated", "Authentication required")
+		return
+	}
+	httpx.Error(w, http.StatusServiceUnavailable, "unavailable", "Authentication is temporarily unavailable")
 }

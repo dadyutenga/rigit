@@ -2,9 +2,11 @@ package app
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/dadi/rigit/internal/database/sqlcdb"
 	"github.com/dadi/rigit/internal/httpx"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type dashboardView struct {
@@ -20,9 +22,12 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	today, err := optionalQueryDate(r, "today")
-	if err != nil || !today.Valid {
+	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, "validation_error", "today must be YYYY-MM-DD")
 		return
+	}
+	if !today.Valid {
+		today = pgtype.Date{Time: time.Now(), Valid: true}
 	}
 
 	todayRows, err := h.q.ListTasks(r.Context(), sqlcdb.ListTasksParams{UserID: user.ID, DueOn: today})
@@ -53,32 +58,26 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 		ActiveProjects: make([]projectView, 0, len(projectRows)),
 		RecentItems:    make([]knowledgeView, 0, len(recentRows)),
 	}
-	for _, row := range todayRows {
-		item, err := h.mapTask(r, user.ID, row.ID, row.ProjectID, row.Title, row.Description, row.Status, row.Priority, row.DueDate, row.CompletedAt, row.CreatedAt, row.UpdatedAt, row.ArchivedAt)
-		if err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load dashboard")
-			return
-		}
-		view.TodayTasks = append(view.TodayTasks, item)
+	todayTasks, err := h.mapTaskList(r, user.ID, taskItemsFromList(todayRows))
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load dashboard")
+		return
 	}
-	for _, row := range overdueRows {
-		item, err := h.mapTask(r, user.ID, row.ID, row.ProjectID, row.Title, row.Description, row.Status, row.Priority, row.DueDate, row.CompletedAt, row.CreatedAt, row.UpdatedAt, row.ArchivedAt)
-		if err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load dashboard")
-			return
-		}
-		view.OverdueTasks = append(view.OverdueTasks, item)
+	overdueTasks, err := h.mapTaskList(r, user.ID, taskItemsFromList(overdueRows))
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load dashboard")
+		return
 	}
+	recentItems, err := h.mapKnowledgeList(r, user.ID, knowledgeItemsFromRecent(recentRows))
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load dashboard")
+		return
+	}
+	view.TodayTasks = todayTasks
+	view.OverdueTasks = overdueTasks
+	view.RecentItems = recentItems
 	for _, row := range projectRows {
-		view.ActiveProjects = append(view.ActiveProjects, mapProject(row))
-	}
-	for _, row := range recentRows {
-		item, err := h.mapKnowledge(r, user.ID, row.ID, row.ProjectID, row.Type, row.Title, row.Content, row.SourceUrl, row.IsPinned, row.CreatedAt, row.UpdatedAt, row.ArchivedAt)
-		if err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load dashboard")
-			return
-		}
-		view.RecentItems = append(view.RecentItems, item)
+		view.ActiveProjects = append(view.ActiveProjects, mapProject(row.ID, row.Name, row.Description, row.Status, row.CreatedAt, row.UpdatedAt))
 	}
 	httpx.JSON(w, http.StatusOK, view)
 }

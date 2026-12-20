@@ -1,12 +1,17 @@
 -- name: ListKnowledge :many
-SELECT id, user_id, project_id, type, title, content, source_url, is_pinned, created_at, updated_at, archived_at
+SELECT id, user_id, project_id, type, title,
+       CASE WHEN sqlc.arg(summary)::boolean THEN left(content, 240) ELSE content END AS content,
+       source_url, is_pinned, created_at, updated_at, archived_at,
+       folder_id, category, is_favorite, cover_file_id
 FROM knowledge_items
 WHERE user_id = sqlc.arg(user_id)
+  AND deleted_at IS NULL
   AND (
     sqlc.arg(archived_only)::boolean = (archived_at IS NOT NULL)
   )
   AND (sqlc.narg(type)::text IS NULL OR type = sqlc.narg(type))
   AND (sqlc.narg(project_id)::uuid IS NULL OR project_id = sqlc.narg(project_id))
+  AND (sqlc.narg(folder_id)::uuid IS NULL OR folder_id = sqlc.narg(folder_id))
   AND (
     sqlc.narg(tag_id)::uuid IS NULL
     OR EXISTS (
@@ -14,7 +19,8 @@ WHERE user_id = sqlc.arg(user_id)
       WHERE kt.knowledge_item_id = knowledge_items.id AND kt.tag_id = sqlc.narg(tag_id)
     )
   )
-ORDER BY is_pinned DESC, updated_at DESC;
+ORDER BY is_pinned DESC, updated_at DESC
+LIMIT sqlc.arg(page_limit) OFFSET sqlc.arg(page_offset);
 
 -- name: GetKnowledge :one
 SELECT id, user_id, project_id, type, title, content, source_url, is_pinned, created_at, updated_at, archived_at
