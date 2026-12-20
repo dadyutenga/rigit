@@ -3,9 +3,10 @@ import { api, downloadExport, type Analytics, type ApiToken, type Tag } from '@/
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { applyTheme, readTheme, themes, type ThemeId } from '@/lib/theme'
 
 export function SettingsPage() {
-  const [dark, setDark] = useState(document.documentElement.classList.contains('dark'))
+  const [theme, setTheme] = useState<ThemeId>(readTheme)
   const [tags, setTags] = useState<Tag[]>([])
   const [tokens, setTokens] = useState<ApiToken[]>([])
   const [tokenName, setTokenName] = useState('Browser extension')
@@ -19,11 +20,9 @@ export function SettingsPage() {
     void api.analytics().then(setAnalytics)
   }, [])
 
-  function toggleTheme() {
-    const next = !dark
-    setDark(next)
-    document.documentElement.classList.toggle('dark', next)
-    localStorage.setItem('rigit-theme', next ? 'dark' : 'light')
+  function chooseTheme(next: ThemeId) {
+    applyTheme(next)
+    setTheme(next)
   }
 
   async function createToken() {
@@ -40,9 +39,25 @@ export function SettingsPage() {
       </div>
       <Card className="space-y-3">
         <h2>Appearance</h2>
-        <Button variant="outline" onClick={toggleTheme}>
-          {dark ? 'Switch to light mode' : 'Switch to dark mode'}
-        </Button>
+        <p className="text-sm text-muted">Desk is the quieter paper. Day is the brighter one.</p>
+        <div className="flex flex-wrap gap-x-6 gap-y-4">
+          {themes.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={theme === item.id}
+              className={`pb-1 text-left ${theme === item.id ? 'border-b-2 border-foreground' : 'border-b border-transparent'}`}
+              onClick={() => chooseTheme(item.id)}
+            >
+              <span className="mb-2 flex gap-1" aria-hidden="true">
+                <span className="h-4 w-4 border border-border" style={{ background: item.paper }} />
+                <span className="h-4 w-4 border border-border" style={{ background: item.sheet }} />
+                <span className="h-4 w-4 border border-border" style={{ background: item.ink }} />
+              </span>
+              <span className="text-sm">{item.name}</span>
+            </button>
+          ))}
+        </div>
       </Card>
       <Card className="space-y-3">
         <h2>Export</h2>

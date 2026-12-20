@@ -3,14 +3,10 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.tsx'
 import { flushOfflineQueue } from './lib/api'
+import { applyTheme, readTheme } from './lib/theme'
 import './index.css'
 
-const storedTheme = localStorage.getItem('rigit-theme')
-if (storedTheme === 'dark') {
-  document.documentElement.classList.add('dark')
-} else {
-  localStorage.setItem('rigit-theme', 'light')
-}
+applyTheme(readTheme())
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

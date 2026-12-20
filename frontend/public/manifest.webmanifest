@@ -4,8 +4,8 @@
   "description": "Personal productivity and knowledge management",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#e4ebe6",
-  "theme_color": "#e4ebe6",
+  "background_color": "#c8d2cb",
+  "theme_color": "#c8d2cb",
   "icons": [
     {
       "src": "/favicon.svg",
