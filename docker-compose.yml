@@ -35,13 +35,33 @@ services:
       R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
       R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
       R2_REGION: ${R2_REGION:-auto}
+      STORAGE_QUOTA_BYTES: ${STORAGE_QUOTA_BYTES:-5368709120}
+      CLAMD_ADDR: ${CLAMD_ADDR:-clamav:3310}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12,10.0.0.0/8,192.168.0.0/16}
+      API_RATE_LIMIT: ${API_RATE_LIMIT:-600}
+      API_RATE_WINDOW: ${API_RATE_WINDOW:-1m}
     volumes:
       - files-data:/data/files
     depends_on:
       db:
         condition: service_healthy
+      clamav:
+        condition: service_healthy
     expose:
       - "8080"
+
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    volumes:
+      - clamav-data:/var/lib/clamav
+    healthcheck:
+      test: ["CMD-SHELL", "clamdscan --ping 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 30
+      start_period: 240s
+    mem_limit: 1536m
 
   web:
     build: ./frontend
@@ -63,3 +83,4 @@ services:
 volumes:
   postgres-data:
   files-data:
+  clamav-data:

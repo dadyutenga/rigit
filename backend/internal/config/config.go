@@ -25,6 +25,11 @@ type Config struct {
 	R2AccessKeyID     string
 	R2SecretAccessKey string
 	R2Region          string
+	StorageQuotaBytes int64
+	ClamdAddr         string
+	TrustedProxies    []string
+	APIRateLimit      int
+	APIRateWindow     time.Duration
 }
 
 func Load() (Config, error) {
@@ -44,6 +49,16 @@ func Load() (Config, error) {
 		R2AccessKeyID:     getenv("R2_ACCESS_KEY_ID", ""),
 		R2SecretAccessKey: getenv("R2_SECRET_ACCESS_KEY", ""),
 		R2Region:          getenv("R2_REGION", "auto"),
+		StorageQuotaBytes: getenvInt64("STORAGE_QUOTA_BYTES", 5<<30),
+		ClamdAddr:         getenv("CLAMD_ADDR", ""),
+		APIRateLimit:      int(getenvInt64("API_RATE_LIMIT", 600)),
+		APIRateWindow:     getenvDuration("API_RATE_WINDOW", time.Minute),
+	}
+	for _, cidr := range strings.Split(getenv("TRUSTED_PROXIES", ""), ",") {
+		cidr = strings.TrimSpace(cidr)
+		if cidr != "" {
+			cfg.TrustedProxies = append(cfg.TrustedProxies, cidr)
+		}
 	}
 
 	if cfg.DatabaseURL == "" {
@@ -79,6 +94,18 @@ func getenvBool(key string, fallback bool) bool {
 		return fallback
 	}
 	parsed, err := strconv.ParseBool(value)
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}
+
+func getenvInt64(key string, fallback int64) int64 {
+	value := strings.TrimSpace(os.Getenv(key))
+	if value == "" {
+		return fallback
+	}
+	parsed, err := strconv.ParseInt(value, 10, 64)
 	if err != nil {
 		return fallback
 	}

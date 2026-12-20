@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -17,14 +18,43 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+var errQuotaExceeded = errors.New("storage quota exceeded")
+
 type Handler struct {
-	pool  *pgxpool.Pool
-	q     *sqlcdb.Queries
-	store storage.Store
+	pool       *pgxpool.Pool
+	q          *sqlcdb.Queries
+	store      storage.Store
+	scanner    *fileScanner
+	quotaBytes int64
 }
 
-func NewHandler(pool *pgxpool.Pool, store storage.Store) *Handler {
-	return &Handler{pool: pool, q: sqlcdb.New(pool), store: store}
+type Options struct {
+	QuotaBytes int64
+	ClamdAddr  string
+}
+
+func NewHandler(pool *pgxpool.Pool, store storage.Store, opts Options) *Handler {
+	if opts.QuotaBytes <= 0 {
+		opts.QuotaBytes = defaultQuotaBytes
+	}
+	return &Handler{
+		pool:       pool,
+		q:          sqlcdb.New(pool),
+		store:      store,
+		scanner:    newFileScanner(opts.ClamdAddr),
+		quotaBytes: opts.QuotaBytes,
+	}
+}
+
+func (h *Handler) ensureQuota(r *http.Request, userID pgtype.UUID, incoming int64) error {
+	var used int64
+	if err := h.pool.QueryRow(r.Context(), `SELECT COALESCE(SUM(size_bytes), 0) FROM files WHERE user_id = $1`, userID).Scan(&used); err != nil {
+		return fmt.Errorf("could not check storage quota")
+	}
+	if used+incoming > h.quotaBytes {
+		return errQuotaExceeded
+	}
+	return nil
 }
 
 type tagView struct {

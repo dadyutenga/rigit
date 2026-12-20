@@ -537,11 +537,11 @@ func (h *Handler) ImportWorkspace(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes)
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBytes)
 	contentType := r.Header.Get("Content-Type")
 	created := 0
 	if strings.HasPrefix(contentType, "multipart/form-data") {
-		if err := r.ParseMultipartForm(maxUploadBytes); err != nil {
+		if err := r.ParseMultipartForm(maxRequestBytes); err != nil {
 			httpx.Error(w, http.StatusBadRequest, "validation_error", "Import file is invalid")
 			return
 		}

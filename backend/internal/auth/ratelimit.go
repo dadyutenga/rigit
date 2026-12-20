@@ -1,8 +1,6 @@
 package auth
 
 import (
-	"net"
-	"net/http"
 	"sync"
 	"time"
 )
@@ -43,12 +41,4 @@ func (l *RateLimiter) Allow(key string) bool {
 	attempt.count++
 	l.attempts[key] = attempt
 	return true
-}
-
-func ClientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
 }

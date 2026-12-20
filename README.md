@@ -26,6 +26,7 @@ Open [http://localhost:8088](http://localhost:8088) and create the owner account
 - Capture pages with the browser extension in `extension/`
 - Install the app as a PWA on desktop or phone
 - Store uploaded files in the Cloudflare R2 bucket configured by `R2_*` environment variables
+- Scan uploads for malware, enforce a storage quota, and reject scriptable or spoofed files
 
 ## Local development
 

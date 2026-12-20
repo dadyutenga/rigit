@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/dadi/rigit/internal/app"
 	"github.com/dadi/rigit/internal/auth"
 	"github.com/dadi/rigit/internal/config"
 	"github.com/dadi/rigit/internal/database"
@@ -55,6 +56,7 @@ func main() {
 		Domain: cfg.CookieDomain,
 		TTL:    cfg.SessionTTL,
 	}
+	auth.SetTrustedProxies(cfg.TrustedProxies)
 	authHandler := auth.NewHandler(authService, cookies, auth.NewRateLimiter(8, 15*time.Minute))
 	store, err := openStore(ctx, cfg)
 	if err != nil {
@@ -64,7 +66,10 @@ func main() {
 	if err := migrateLocalFiles(ctx, pool, cfg.StoragePath, store); err != nil {
 		slog.Error("migrate local files", "err", err)
 	}
-	server := httpserver.New(pool, authHandler, authService, cfg.CORSOrigins, store)
+	server := httpserver.New(pool, authHandler, authService, cfg.CORSOrigins, store, app.Options{
+		QuotaBytes: cfg.StorageQuotaBytes,
+		ClamdAddr:  cfg.ClamdAddr,
+	}, cfg.APIRateLimit, cfg.APIRateWindow)
 
 	httpServer := &http.Server{
 		Addr:              cfg.HTTPAddr,

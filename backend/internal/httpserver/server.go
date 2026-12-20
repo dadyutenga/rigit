@@ -15,28 +15,36 @@ import (
 )
 
 type Server struct {
-	pool    *pgxpool.Pool
-	auth    *auth.Handler
-	service *auth.Service
-	app     *app.Handler
-	origins []string
+	pool       *pgxpool.Pool
+	auth       *auth.Handler
+	service    *auth.Service
+	app        *app.Handler
+	origins    []string
+	apiLimiter *auth.RateLimiter
 }
 
-func New(pool *pgxpool.Pool, authHandler *auth.Handler, service *auth.Service, origins []string, store storage.Store) *Server {
+func New(pool *pgxpool.Pool, authHandler *auth.Handler, service *auth.Service, origins []string, store storage.Store, opts app.Options, apiLimit int, apiWindow time.Duration) *Server {
+	if apiLimit <= 0 {
+		apiLimit = 600
+	}
+	if apiWindow <= 0 {
+		apiWindow = time.Minute
+	}
 	return &Server{
-		pool:    pool,
-		auth:    authHandler,
-		service: service,
-		app:     app.NewHandler(pool, store),
-		origins: origins,
+		pool:       pool,
+		auth:       authHandler,
+		service:    service,
+		app:        app.NewHandler(pool, store, opts),
+		origins:    origins,
+		apiLimiter: auth.NewRateLimiter(apiLimit, apiWindow),
 	}
 }
 
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
-	r.Use(middleware.RealIP)
 	r.Use(middleware.Recoverer)
+	r.Use(s.securityHeaders)
 	r.Use(s.cors)
 	r.Use(s.logRequests)
 
@@ -44,6 +52,7 @@ func (s *Server) Handler() http.Handler {
 	r.Get("/ready", s.ready)
 
 	r.Route("/api/v1", func(r chi.Router) {
+		r.Use(s.rateLimit)
 		r.Use(auth.CSRF)
 
 		r.Get("/auth/csrf", s.auth.CSRF)
@@ -178,6 +187,25 @@ func (s *Server) cors(next http.Handler) http.Handler {
 		}
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) rateLimit(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.apiLimiter.Allow(auth.ClientIP(r)) {
+			Error(w, http.StatusTooManyRequests, "rate_limited", "Too many requests. Try again later.")
 			return
 		}
 		next.ServeHTTP(w, r)

@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/gif"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/dadi/rigit/internal/database/sqlcdb"
 	"github.com/dadi/rigit/internal/httpx"
 	"github.com/dadi/rigit/internal/ids"
 	"github.com/go-chi/chi/v5"
@@ -25,11 +27,6 @@ import (
 	_ "golang.org/x/image/webp"
 )
 
-const maxUploadBytes = 100 << 20
-
-var blockedExt = map[string]struct{}{
-	"exe": {}, "bat": {}, "cmd": {}, "com": {}, "msi": {}, "scr": {}, "dll": {}, "so": {}, "sh": {},
-}
 
 type fileView struct {
 	ID           string    `json:"id"`
@@ -264,8 +261,8 @@ func (h *Handler) UploadFiles(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes)
-	if err := r.ParseMultipartForm(maxUploadBytes); err != nil {
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBytes)
+	if err := r.ParseMultipartForm(maxRequestBytes); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "validation_error", "Upload is too large or invalid")
 		return
 	}
@@ -292,9 +289,15 @@ func (h *Handler) UploadFiles(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, http.StatusBadRequest, "validation_error", "Could not read upload")
 			return
 		}
-		item, err := h.storeFile(r, user.ID, folderID, projectID, header.Filename, header.Header.Get("Content-Type"), data)
+		item, err := h.storeFile(r, user.ID, folderID, projectID, header.Filename, data)
 		if err != nil {
-			httpx.Error(w, http.StatusBadRequest, "validation_error", err.Error())
+			status := http.StatusBadRequest
+			code := "validation_error"
+			if errors.Is(err, errQuotaExceeded) {
+				status = http.StatusInsufficientStorage
+				code = "quota_exceeded"
+			}
+			httpx.Error(w, status, code, err.Error())
 			return
 		}
 		created = append(created, item)
@@ -468,19 +471,68 @@ func (h *Handler) LinkFile(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON")
 		return
 	}
-	knowledgeID, _ := ids.Optional(req.KnowledgeID)
-	projectID, _ := ids.Optional(req.ProjectID)
-	taskID, _ := ids.Optional(req.TaskID)
-	_, err := h.pool.Exec(r.Context(), `
+	knowledgeID, err := ids.Optional(req.KnowledgeID)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "validation_error", "knowledge_id is invalid")
+		return
+	}
+	projectID, err := ids.Optional(req.ProjectID)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "validation_error", "project_id is invalid")
+		return
+	}
+	taskID, err := ids.Optional(req.TaskID)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "validation_error", "task_id is invalid")
+		return
+	}
+	targets := 0
+	if knowledgeID.Valid {
+		targets++
+	}
+	if projectID.Valid {
+		targets++
+	}
+	if taskID.Valid {
+		targets++
+	}
+	if targets != 1 {
+		httpx.Error(w, http.StatusBadRequest, "validation_error", "Link exactly one note, project, or task")
+		return
+	}
+	if err := h.ensureLinkTarget(r, user.ID, knowledgeID, projectID, taskID); err != nil {
+		notFoundOrError(w, err, "Link target not found", "Could not validate link target")
+		return
+	}
+	tag, err := h.pool.Exec(r.Context(), `
 		INSERT INTO file_links (file_id, knowledge_item_id, project_id, task_id)
 		SELECT $1, $2, $3, $4
-		WHERE EXISTS (SELECT 1 FROM files WHERE id = $1 AND user_id = $5)`,
+		WHERE EXISTS (SELECT 1 FROM files WHERE id = $1 AND user_id = $5 AND deleted_at IS NULL)`,
 		id, nullableUUID(knowledgeID), nullableUUID(projectID), nullableUUID(taskID), user.ID)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not link file")
 		return
 	}
+	if tag.RowsAffected() == 0 {
+		httpx.Error(w, http.StatusNotFound, "not_found", "File not found")
+		return
+	}
 	httpx.JSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (h *Handler) ensureLinkTarget(r *http.Request, userID, knowledgeID, projectID, taskID pgtype.UUID) error {
+	switch {
+	case knowledgeID.Valid:
+		_, err := h.q.GetKnowledge(r.Context(), sqlcdb.GetKnowledgeParams{ID: knowledgeID, UserID: userID})
+		return err
+	case projectID.Valid:
+		return h.ensureProject(r.Context(), userID, projectID)
+	case taskID.Valid:
+		_, err := h.q.GetTask(r.Context(), sqlcdb.GetTaskParams{ID: taskID, UserID: userID})
+		return err
+	default:
+		return pgx.ErrNoRows
+	}
 }
 
 func (h *Handler) serveStoredFile(w http.ResponseWriter, r *http.Request, inline, thumb bool) {
@@ -492,10 +544,10 @@ func (h *Handler) serveStoredFile(w http.ResponseWriter, r *http.Request, inline
 	if !ok {
 		return
 	}
-	var key, name, mime string
+	var key, name string
 	err := h.pool.QueryRow(r.Context(), `
-		SELECT storage_key, original_name, mime_type FROM files
-		WHERE id = $1 AND user_id = $2`, id, user.ID).Scan(&key, &name, &mime)
+		SELECT storage_key, original_name FROM files
+		WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`, id, user.ID).Scan(&key, &name)
 	if err != nil {
 		notFoundOrError(w, err, "File not found", "Could not open file")
 		return
@@ -504,7 +556,6 @@ func (h *Handler) serveStoredFile(w http.ResponseWriter, r *http.Request, inline
 	if thumb {
 		if ok, err := h.store.Exists(r.Context(), key+".thumb.jpg"); err == nil && ok {
 			objectKey = key + ".thumb.jpg"
-			mime = "image/jpeg"
 			name = name + ".jpg"
 		}
 	}
@@ -529,24 +580,35 @@ func (h *Handler) serveStoredFile(w http.ResponseWriter, r *http.Request, inline
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not read file")
 		return
 	}
-	disposition := "attachment"
-	if inline {
-		disposition = "inline"
+	header := make([]byte, 512)
+	n, _ := tmp.Read(header)
+	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not read file")
+		return
 	}
-	w.Header().Set("Content-Type", mime)
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`%s; filename="%s"`, disposition, strings.ReplaceAll(name, `"`, "")))
+	servedMIME, allowInline := safeServeType(detectMIME(header[:n]), inline)
+	if thumb {
+		servedMIME, allowInline = "image/jpeg", inline
+	}
+	w.Header().Set("Content-Type", servedMIME)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("Content-Disposition", contentDisposition(allowInline, name))
 	http.ServeContent(w, r, name, object.ModTime, tmp)
 }
 
-func (h *Handler) storeFile(r *http.Request, userID, folderID, projectID pgtype.UUID, original, mime string, data []byte) (fileView, error) {
-	original = filepath.Base(original)
+func (h *Handler) storeFile(r *http.Request, userID, folderID, projectID pgtype.UUID, original string, data []byte) (fileView, error) {
+	original, mime, err := inspectUpload(original, data)
+	if err != nil {
+		return fileView{}, err
+	}
+	if err := h.scanner.scan(data); err != nil {
+		return fileView{}, err
+	}
+	if err := h.ensureQuota(r, userID, int64(len(data))); err != nil {
+		return fileView{}, err
+	}
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(original), "."))
-	if _, blocked := blockedExt[ext]; blocked {
-		return fileView{}, fmt.Errorf("%s files are not allowed", ext)
-	}
-	if mime == "" {
-		mime = http.DetectContentType(data)
-	}
 	key := "files/" + uuid.NewString()
 	if err := h.store.Put(r.Context(), key, mime, data); err != nil {
 		return fileView{}, fmt.Errorf("could not store file")
@@ -560,13 +622,15 @@ func (h *Handler) storeFile(r *http.Request, userID, folderID, projectID pgtype.
 	}
 	var id pgtype.UUID
 	var created, updated pgtype.Timestamptz
-	err := h.pool.QueryRow(r.Context(), `
+	err = h.pool.QueryRow(r.Context(), `
 		INSERT INTO files (user_id, folder_id, project_id, name, original_name, extension, mime_type, size_bytes, storage_key, extracted_text, width, height)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		RETURNING id, created_at, updated_at`,
 		userID, nullableUUID(folderID), nullableUUID(projectID), original, original, ext, mime, len(data), key, extracted, nullableInt(width), nullableInt(height),
 	).Scan(&id, &created, &updated)
 	if err != nil {
+		_ = h.store.Delete(r.Context(), key)
+		_ = h.store.Delete(r.Context(), key+".thumb.jpg")
 		return fileView{}, err
 	}
 	h.logActivity(r, userID, "uploaded", "file", id, original)

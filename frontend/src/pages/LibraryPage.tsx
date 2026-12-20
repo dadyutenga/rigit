@@ -77,8 +77,13 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
   async function upload(list: FileList | File[]) {
     const filesToUpload = Array.from(list)
     if (filesToUpload.length === 0) return
-    await api.uploadFiles(filesToUpload, { folder_id: folderId })
-    await load()
+    try {
+      setError('')
+      await api.uploadFiles(filesToUpload, { folder_id: folderId })
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not upload files')
+    }
   }
 
   async function onCreateFolder(event: FormEvent) {

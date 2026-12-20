@@ -2,15 +2,33 @@
 	encode gzip
 
 	handle /api/* {
-		reverse_proxy api:8080
+		request_body {
+			max_size 101MiB
+		}
+		reverse_proxy api:8080 {
+			header_up -X-Forwarded-For
+			header_up -X-Real-IP
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Real-IP {remote_host}
+		}
 	}
 
 	handle /health {
-		reverse_proxy api:8080
+		reverse_proxy api:8080 {
+			header_up -X-Forwarded-For
+			header_up -X-Real-IP
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Real-IP {remote_host}
+		}
 	}
 
 	handle /ready {
-		reverse_proxy api:8080
+		reverse_proxy api:8080 {
+			header_up -X-Forwarded-For
+			header_up -X-Real-IP
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Real-IP {remote_host}
+		}
 	}
 
 	handle {
