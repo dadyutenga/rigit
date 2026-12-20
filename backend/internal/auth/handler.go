@@ -26,6 +26,15 @@ type credentialsRequest struct {
 	Password string `json:"password"`
 }
 
+type forgotPasswordRequest struct {
+	Email string `json:"email"`
+}
+
+type resetPasswordRequest struct {
+	Token    string `json:"token"`
+	Password string `json:"password"`
+}
+
 type userResponse struct {
 	ID    string `json:"id"`
 	Email string `json:"email"`
@@ -99,6 +108,64 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		slog.Error("login", "err", err)
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not log in")
 	}
+}
+
+func (h *Handler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
+	if !h.limiter.Allow("reset:" + ClientIP(r)) {
+		httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "Too many reset attempts. Try again later.")
+		return
+	}
+
+	var req forgotPasswordRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON")
+		return
+	}
+
+	if err := h.service.RequestPasswordReset(r.Context(), req.Email); err != nil {
+		switch {
+		case errors.Is(err, ErrValidation):
+			httpx.Error(w, http.StatusBadRequest, "validation_error", strings.TrimPrefix(err.Error(), ErrValidation.Error()+": "))
+		case errors.Is(err, ErrResetUnavailable):
+			httpx.Error(w, http.StatusServiceUnavailable, "reset_unavailable", "Password reset email is not configured")
+		default:
+			slog.Error("password reset request", "err", err)
+			httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not send the reset email")
+		}
+		return
+	}
+
+	httpx.JSON(w, http.StatusOK, map[string]string{
+		"message": "If that email has an account, a reset link is on its way.",
+	})
+}
+
+func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
+	if !h.limiter.Allow("reset:" + ClientIP(r)) {
+		httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "Too many reset attempts. Try again later.")
+		return
+	}
+
+	var req resetPasswordRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON")
+		return
+	}
+
+	if err := h.service.ResetPassword(r.Context(), req.Token, req.Password); err != nil {
+		switch {
+		case errors.Is(err, ErrValidation):
+			httpx.Error(w, http.StatusBadRequest, "validation_error", strings.TrimPrefix(err.Error(), ErrValidation.Error()+": "))
+		case errors.Is(err, ErrInvalidResetToken):
+			httpx.Error(w, http.StatusBadRequest, "invalid_reset_token", "This reset link is invalid or has expired")
+		default:
+			slog.Error("password reset", "err", err)
+			httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not reset the password")
+		}
+		return
+	}
+
+	httpx.JSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {

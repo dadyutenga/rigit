@@ -30,6 +30,10 @@ type Config struct {
 	TrustedProxies    []string
 	APIRateLimit      int
 	APIRateWindow     time.Duration
+	PublicURL         string
+	NjiwaMailURL      string
+	NjiwaMailAPIKey   string
+	NjiwaMailFrom     string
 }
 
 func Load() (Config, error) {
@@ -53,6 +57,10 @@ func Load() (Config, error) {
 		ClamdAddr:         getenv("CLAMD_ADDR", ""),
 		APIRateLimit:      int(getenvInt64("API_RATE_LIMIT", 600)),
 		APIRateWindow:     getenvDuration("API_RATE_WINDOW", time.Minute),
+		PublicURL:         strings.TrimRight(getenv("PUBLIC_URL", ""), "/"),
+		NjiwaMailURL:      strings.TrimRight(getenv("NJIWA_MAIL_URL", ""), "/"),
+		NjiwaMailAPIKey:   getenv("NJIWA_MAIL_API_KEY", ""),
+		NjiwaMailFrom:     getenv("NJIWA_MAIL_FROM", ""),
 	}
 	for _, cidr := range strings.Split(getenv("TRUSTED_PROXIES", ""), ",") {
 		cidr = strings.TrimSpace(cidr)

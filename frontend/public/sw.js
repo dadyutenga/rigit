@@ -1,5 +1,5 @@
-const CACHE = 'rigit-shell-v1'
-const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg']
+const CACHE = 'rigit-shell-v2'
+const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/favicon.ico', '/apple-touch-icon.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)))

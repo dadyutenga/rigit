@@ -45,3 +45,31 @@ WHERE expires_at <= NOW();
 -- name: DeleteSessionsByUserID :exec
 DELETE FROM user_sessions
 WHERE user_id = $1;
+
+-- name: UpdateUserPassword :exec
+UPDATE users
+SET password_hash = $2, updated_at = NOW()
+WHERE id = $1;
+
+-- name: InvalidatePasswordResetsForUser :exec
+UPDATE password_reset_tokens
+SET used_at = NOW()
+WHERE user_id = $1
+  AND used_at IS NULL;
+
+-- name: CreatePasswordReset :one
+INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+VALUES ($1, $2, $3)
+RETURNING id, user_id, token_hash, expires_at, used_at, created_at;
+
+-- name: GetPasswordResetByTokenHash :one
+SELECT id, user_id, token_hash, expires_at, used_at, created_at
+FROM password_reset_tokens
+WHERE token_hash = $1
+  AND used_at IS NULL
+  AND expires_at > NOW();
+
+-- name: MarkPasswordResetUsed :exec
+UPDATE password_reset_tokens
+SET used_at = NOW()
+WHERE id = $1;

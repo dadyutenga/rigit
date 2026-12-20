@@ -10,7 +10,9 @@ import { JournalPage } from '@/pages/JournalPage'
 import { KnowledgeEditorPage } from '@/pages/KnowledgeEditorPage'
 import { KnowledgePage } from '@/pages/KnowledgePage'
 import { LibraryPage } from '@/pages/LibraryPage'
+import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
 import { LoginPage } from '@/pages/LoginPage'
+import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { MediaPage } from '@/pages/MediaPage'
 import { ProjectDetailPage } from '@/pages/ProjectDetailPage'
 import { ProjectsPage } from '@/pages/ProjectsPage'
@@ -49,6 +51,8 @@ export default function App() {
     <AuthProvider>
       <Routes>
         <Route path="/login" element={<LoginRoute />} />
+        <Route path="/forgot" element={<ForgotPasswordPage />} />
+        <Route path="/reset" element={<ResetPasswordPage />} />
         <Route element={<ProtectedApp />}>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/tasks" element={<TasksPage />} />

@@ -59,6 +59,8 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/auth/setup-status", s.auth.SetupStatus)
 		r.Post("/auth/setup", s.auth.Setup)
 		r.Post("/auth/login", s.auth.Login)
+		r.Post("/auth/forgot-password", s.auth.ForgotPassword)
+		r.Post("/auth/reset-password", s.auth.ResetPassword)
 		r.Post("/auth/logout", s.auth.Logout)
 
 		r.Group(func(r chi.Router) {

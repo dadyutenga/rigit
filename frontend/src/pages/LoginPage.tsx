@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthProvider'
+import { PasswordField } from '@/components/PasswordField'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -9,6 +10,7 @@ export function LoginPage() {
   const { user, needsSetup, login, setup } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
 
@@ -19,6 +21,10 @@ export function LoginPage() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
     setError('')
+    if (needsSetup && password !== confirm) {
+      setError('The two passwords do not match.')
+      return
+    }
     setPending(true)
     try {
       if (needsSetup) {
@@ -42,7 +48,7 @@ export function LoginPage() {
         </h1>
         <p className="mt-3 max-w-sm text-muted">
           {needsSetup
-            ? 'This copy is private. The first account is the owner.'
+            ? 'This copy is private. Enter the owner email and a password of at least 10 characters.'
             : 'A private place to write things down and find them again.'}
         </p>
         <form className="mt-8 space-y-5" onSubmit={onSubmit}>
@@ -57,18 +63,32 @@ export function LoginPage() {
               required
             />
           </div>
-          <div className="space-y-1">
-            <Label htmlFor="password">Password</Label>
-            <Input
-              id="password"
-              type="password"
-              autoComplete={needsSetup ? 'new-password' : 'current-password'}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              minLength={needsSetup ? 10 : 1}
+          <PasswordField
+            id="password"
+            label="Password"
+            value={password}
+            onChange={setPassword}
+            autoComplete={needsSetup ? 'new-password' : 'current-password'}
+            minLength={needsSetup ? 10 : 1}
+            required
+          />
+          {needsSetup ? (
+            <PasswordField
+              id="confirm"
+              label="Confirm password"
+              value={confirm}
+              onChange={setConfirm}
+              autoComplete="new-password"
+              minLength={10}
               required
             />
-          </div>
+          ) : (
+            <p className="text-sm">
+              <Link to="/forgot" className="text-muted underline-offset-4 hover:text-foreground hover:underline">
+                Forgot password
+              </Link>
+            </p>
+          )}
           {error ? <p className="text-sm text-danger">{error}</p> : null}
           <Button type="submit" disabled={pending}>
             {pending ? 'Opening…' : needsSetup ? 'Create account' : 'Sign in'}

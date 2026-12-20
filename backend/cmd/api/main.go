@@ -15,6 +15,7 @@ import (
 	"github.com/dadi/rigit/internal/config"
 	"github.com/dadi/rigit/internal/database"
 	"github.com/dadi/rigit/internal/httpserver"
+	"github.com/dadi/rigit/internal/mail"
 	"github.com/dadi/rigit/internal/storage"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -43,6 +44,7 @@ func main() {
 	defer pool.Close()
 
 	authService := auth.NewService(pool, cfg.SessionTTL)
+	authService.ConfigureMail(mail.New(cfg.NjiwaMailURL, cfg.NjiwaMailAPIKey, cfg.NjiwaMailFrom), cfg.PublicURL)
 	if err := authService.Bootstrap(ctx, cfg.BootstrapEmail, cfg.BootstrapPassword); err != nil {
 		slog.Error("bootstrap owner", "err", err)
 		os.Exit(1)

@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dadi/rigit/internal/database/sqlcdb"
+	njiwamail "github.com/dadi/rigit/internal/mail"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -19,12 +20,18 @@ var (
 	ErrInvalidCredentials = errors.New("invalid credentials")
 	ErrSetupComplete      = errors.New("setup already complete")
 	ErrValidation         = errors.New("validation error")
+	ErrResetUnavailable   = errors.New("password reset unavailable")
+	ErrInvalidResetToken  = errors.New("invalid reset token")
 )
 
+const passwordResetTTL = 30 * time.Minute
+
 type Service struct {
-	pool *pgxpool.Pool
-	q    *sqlcdb.Queries
-	ttl  time.Duration
+	pool      *pgxpool.Pool
+	q         *sqlcdb.Queries
+	ttl       time.Duration
+	mail      *njiwamail.Client
+	publicURL string
 }
 
 func NewService(pool *pgxpool.Pool, ttl time.Duration) *Service {
@@ -33,6 +40,11 @@ func NewService(pool *pgxpool.Pool, ttl time.Duration) *Service {
 		q:    sqlcdb.New(pool),
 		ttl:  ttl,
 	}
+}
+
+func (s *Service) ConfigureMail(client *njiwamail.Client, publicURL string) {
+	s.mail = client
+	s.publicURL = strings.TrimRight(strings.TrimSpace(publicURL), "/")
 }
 
 func (s *Service) NeedsSetup(ctx context.Context) (bool, error) {
@@ -173,6 +185,90 @@ func (s *Service) UserFromAPIToken(ctx context.Context, rawToken string) (User, 
 
 func (s *Service) DeleteExpiredSessions(ctx context.Context) error {
 	return s.q.DeleteExpiredSessions(ctx)
+}
+
+func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
+	if s.mail == nil || !s.mail.Ready() || s.publicURL == "" {
+		return ErrResetUnavailable
+	}
+	email, err := normalizeEmail(email)
+	if err != nil {
+		return err
+	}
+
+	user, err := s.q.GetUserByEmail(ctx, email)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return err
+	}
+
+	if err := s.q.InvalidatePasswordResetsForUser(ctx, user.ID); err != nil {
+		return err
+	}
+	raw, hash, err := NewToken()
+	if err != nil {
+		return err
+	}
+	expires := time.Now().UTC().Add(passwordResetTTL)
+	if _, err := s.q.CreatePasswordReset(ctx, sqlcdb.CreatePasswordResetParams{
+		UserID:    user.ID,
+		TokenHash: hash,
+		ExpiresAt: pgtype.Timestamptz{Time: expires, Valid: true},
+	}); err != nil {
+		return err
+	}
+
+	resetURL := s.publicURL + "/reset?token=" + raw
+	_, err = s.mail.SendPasswordReset(ctx, user.Email, resetURL, int(passwordResetTTL.Minutes()))
+	return err
+}
+
+func (s *Service) ResetPassword(ctx context.Context, rawToken, password string) error {
+	if err := validatePassword(password); err != nil {
+		return err
+	}
+	rawToken = strings.TrimSpace(rawToken)
+	if rawToken == "" {
+		return ErrInvalidResetToken
+	}
+
+	reset, err := s.q.GetPasswordResetByTokenHash(ctx, HashToken(rawToken))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrInvalidResetToken
+		}
+		return err
+	}
+
+	hash, err := HashPassword(password)
+	if err != nil {
+		return err
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	q := s.q.WithTx(tx)
+	if err := q.UpdateUserPassword(ctx, sqlcdb.UpdateUserPasswordParams{
+		ID:           reset.UserID,
+		PasswordHash: hash,
+	}); err != nil {
+		return err
+	}
+	if err := q.MarkPasswordResetUsed(ctx, reset.ID); err != nil {
+		return err
+	}
+	if err := q.InvalidatePasswordResetsForUser(ctx, reset.UserID); err != nil {
+		return err
+	}
+	if err := q.DeleteSessionsByUserID(ctx, reset.UserID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func normalizeEmail(email string) (string, error) {
