@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, downloadExport, type Analytics, type ApiToken, type Tag } from '@/lib/api'
+import { api, downloadExport, type Analytics, type ApiToken, type StorageStatus, type Tag } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -12,12 +12,14 @@ export function SettingsPage() {
   const [tokenName, setTokenName] = useState('Browser extension')
   const [createdToken, setCreatedToken] = useState('')
   const [analytics, setAnalytics] = useState<Analytics | null>(null)
+  const [storage, setStorage] = useState<StorageStatus | null>(null)
   const [importMessage, setImportMessage] = useState('')
 
   useEffect(() => {
     void api.listTags().then(setTags)
     void api.listTokens().then(setTokens)
     void api.analytics().then(setAnalytics)
+    void api.storage().then(setStorage)
   }, [])
 
   function chooseTheme(next: ThemeId) {
@@ -35,7 +37,7 @@ export function SettingsPage() {
     <div className="space-y-6">
       <div>
         <h1>Settings</h1>
-        <p className="mt-1 text-sm">Appearance, tags, export, calendar, and the browser extension.</p>
+        <p className="mt-1 text-sm">Appearance, tags, export, storage, calendar, and the browser extension.</p>
       </div>
       <Card className="space-y-3">
         <h2>Appearance</h2>
@@ -89,6 +91,37 @@ export function SettingsPage() {
       </Card>
       <Card className="space-y-3">
         <h2>Storage</h2>
+        {storage ? (
+          <dl className="grid gap-2 text-sm sm:grid-cols-[10rem_1fr]">
+            <dt className="text-muted">Backend</dt>
+            <dd>{storage.backend === 'r2' ? 'Cloudflare R2' : 'Local disk'}</dd>
+            {storage.backend === 'r2' ? (
+              <>
+                <dt className="text-muted">Bucket</dt>
+                <dd>{storage.bucket}</dd>
+                <dt className="text-muted">Endpoint</dt>
+                <dd className="break-all">{storage.endpoint}</dd>
+                <dt className="text-muted">Region</dt>
+                <dd>{storage.region || 'auto'}</dd>
+                <dt className="text-muted">Access key</dt>
+                <dd>{storage.access_key_hint || 'Not set'}</dd>
+                <dt className="text-muted">Secret key</dt>
+                <dd>{storage.secret_configured ? 'Configured' : 'Not set'}</dd>
+              </>
+            ) : (
+              <>
+                <dt className="text-muted">Path</dt>
+                <dd className="break-all">{storage.path}</dd>
+              </>
+            )}
+            <dt className="text-muted">Quota</dt>
+            <dd>{(storage.quota_bytes / (1024 * 1024 * 1024)).toFixed(1)} GB</dd>
+            <dt className="text-muted">Connection</dt>
+            <dd>{storage.reachable ? 'Reachable' : 'Unreachable'}</dd>
+          </dl>
+        ) : (
+          <p className="text-sm text-muted">Loading storage configuration…</p>
+        )}
         {analytics ? (
           <div className="space-y-2 text-sm">
             <p>

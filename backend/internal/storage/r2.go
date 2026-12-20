@@ -17,8 +17,10 @@ import (
 )
 
 type R2 struct {
-	client *s3.Client
-	bucket string
+	client   *s3.Client
+	bucket   string
+	endpoint string
+	region   string
 }
 
 func NewR2(ctx context.Context, endpoint, bucket, accessKey, secret, region string) (*R2, error) {
@@ -38,8 +40,10 @@ func NewR2(ctx context.Context, endpoint, bucket, accessKey, secret, region stri
 		o.BaseEndpoint = aws.String(endpoint)
 		o.UsePathStyle = true
 	})
-	store := &R2{client: client, bucket: bucket}
-	if _, err := client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(bucket)}); err != nil {
+	store := &R2{client: client, bucket: bucket, endpoint: endpoint, region: region}
+	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if _, err := client.HeadBucket(pingCtx, &s3.HeadBucketInput{Bucket: aws.String(bucket)}); err != nil {
 		return nil, fmt.Errorf("r2 bucket %s: %w", bucket, err)
 	}
 	return store, nil
@@ -83,6 +87,17 @@ func (s *R2) Delete(ctx context.Context, key string) error {
 		Bucket: aws.String(s.bucket),
 		Key:    aws.String(key),
 	})
+	return err
+}
+
+func (s *R2) Info() Info {
+	return Info{Backend: "r2", Bucket: s.bucket, Endpoint: s.endpoint, Region: s.region}
+}
+
+func (s *R2) Ping(ctx context.Context) error {
+	pingCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	_, err := s.client.HeadBucket(pingCtx, &s3.HeadBucketInput{Bucket: aws.String(s.bucket)})
 	return err
 }
 

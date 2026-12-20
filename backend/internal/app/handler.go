@@ -21,16 +21,20 @@ import (
 var errQuotaExceeded = errors.New("storage quota exceeded")
 
 type Handler struct {
-	pool       *pgxpool.Pool
-	q          *sqlcdb.Queries
-	store      storage.Store
-	scanner    *fileScanner
-	quotaBytes int64
+	pool          *pgxpool.Pool
+	q             *sqlcdb.Queries
+	store         storage.Store
+	scanner       *fileScanner
+	quotaBytes    int64
+	accessKeyHint string
+	secretSet     bool
 }
 
 type Options struct {
-	QuotaBytes int64
-	ClamdAddr  string
+	QuotaBytes      int64
+	ClamdAddr       string
+	AccessKeyID     string
+	SecretAccessKey string
 }
 
 func NewHandler(pool *pgxpool.Pool, store storage.Store, opts Options) *Handler {
@@ -38,12 +42,25 @@ func NewHandler(pool *pgxpool.Pool, store storage.Store, opts Options) *Handler 
 		opts.QuotaBytes = defaultQuotaBytes
 	}
 	return &Handler{
-		pool:       pool,
-		q:          sqlcdb.New(pool),
-		store:      store,
-		scanner:    newFileScanner(opts.ClamdAddr),
-		quotaBytes: opts.QuotaBytes,
+		pool:          pool,
+		q:             sqlcdb.New(pool),
+		store:         store,
+		scanner:       newFileScanner(opts.ClamdAddr),
+		quotaBytes:    opts.QuotaBytes,
+		accessKeyHint: maskAccessKey(opts.AccessKeyID),
+		secretSet:     strings.TrimSpace(opts.SecretAccessKey) != "",
 	}
+}
+
+func maskAccessKey(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return ""
+	}
+	if len(value) <= 4 {
+		return "••••"
+	}
+	return "••••" + value[len(value)-4:]
 }
 
 func (h *Handler) ensureQuota(r *http.Request, userID pgtype.UUID, incoming int64) error {

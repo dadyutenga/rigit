@@ -151,6 +151,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/activity", s.app.Activity)
 			r.Get("/trash", s.app.Trash)
 			r.Get("/analytics", s.app.Analytics)
+			r.Get("/storage", s.app.StorageStatus)
 			r.Post("/import", s.app.ImportWorkspace)
 		})
 	})

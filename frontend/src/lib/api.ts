@@ -200,6 +200,18 @@ export type Analytics = {
   by_extension: { extension: string; count: number; size_bytes: number }[]
 }
 
+export type StorageStatus = {
+  backend: 'r2' | 'local' | string
+  bucket: string
+  endpoint: string
+  region: string
+  path: string
+  access_key_hint: string
+  secret_configured: boolean
+  quota_bytes: number
+  reachable: boolean
+}
+
 export type DashboardData = {
   today_tasks: Task[]
   overdue_tasks: Task[]
@@ -465,6 +477,7 @@ export const api = {
   activity: () => request<ActivityEvent[]>('/api/v1/activity'),
   trash: () => request<{ files: LibraryFile[] }>('/api/v1/trash'),
   analytics: () => request<Analytics>('/api/v1/analytics'),
+  storage: () => request<StorageStatus>('/api/v1/storage'),
   importWorkspace: (file: File) => importWorkspace(file),
 }
 

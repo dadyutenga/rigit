@@ -58,4 +58,6 @@ Copy dumps off the server. Restore at least once so the backup is verified.
 
 Point `deployments/Caddyfile.prod` at your domain, set `COOKIE_SECURE=true`, and serve the stack behind HTTPS. Keep secrets in environment variables.
 
+Cloudflare R2 is configured with `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_REGION`. Those values live in `.env` locally and in the server environment in production. Settings shows the bucket, endpoint, and whether the keys are present. The secret key itself is never returned by the API.
+
 The product specification is in [`docs/PRD.md`](docs/PRD.md).

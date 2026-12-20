@@ -532,6 +532,25 @@ func (h *Handler) Analytics(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{"total_bytes": totalBytes, "file_count": fileCount, "by_extension": byExt})
 }
 
+func (h *Handler) StorageStatus(w http.ResponseWriter, r *http.Request) {
+	if _, ok := currentUser(w, r); !ok {
+		return
+	}
+	info := h.store.Info()
+	reachable := h.store.Ping(r.Context()) == nil
+	httpx.JSON(w, http.StatusOK, map[string]any{
+		"backend":           info.Backend,
+		"bucket":            info.Bucket,
+		"endpoint":          info.Endpoint,
+		"region":            info.Region,
+		"path":              info.Path,
+		"access_key_hint":   h.accessKeyHint,
+		"secret_configured": h.secretSet,
+		"quota_bytes":       h.quotaBytes,
+		"reachable":         reachable,
+	})
+}
+
 func (h *Handler) ImportWorkspace(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(w, r)
 	if !ok {

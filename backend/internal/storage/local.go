@@ -52,6 +52,15 @@ func (s *Local) Delete(_ context.Context, key string) error {
 	return err
 }
 
+func (s *Local) Info() Info {
+	return Info{Backend: "local", Path: s.root}
+}
+
+func (s *Local) Ping(_ context.Context) error {
+	_, err := os.Stat(s.root)
+	return err
+}
+
 func (s *Local) Exists(_ context.Context, key string) (bool, error) {
 	_, err := os.Stat(s.path(key))
 	if err == nil {

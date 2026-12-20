@@ -69,8 +69,10 @@ func main() {
 		slog.Error("migrate local files", "err", err)
 	}
 	server := httpserver.New(pool, authHandler, authService, cfg.CORSOrigins, store, app.Options{
-		QuotaBytes: cfg.StorageQuotaBytes,
-		ClamdAddr:  cfg.ClamdAddr,
+		QuotaBytes:      cfg.StorageQuotaBytes,
+		ClamdAddr:       cfg.ClamdAddr,
+		AccessKeyID:     cfg.R2AccessKeyID,
+		SecretAccessKey: cfg.R2SecretAccessKey,
 	}, cfg.APIRateLimit, cfg.APIRateWindow)
 
 	httpServer := &http.Server{
