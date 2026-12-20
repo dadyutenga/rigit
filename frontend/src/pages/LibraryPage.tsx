@@ -16,7 +16,6 @@ function formatSize(bytes: number) {
 export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
   const [folders, setFolders] = useState<Folder[]>([])
   const [files, setFiles] = useState<LibraryFile[]>([])
-  const [recent, setRecent] = useState<LibraryFile[]>([])
   const [projects, setProjects] = useState<Project[]>([])
   const [tags, setTags] = useState<Tag[]>([])
   const [folderId, setFolderId] = useState('')
@@ -24,6 +23,7 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
   const [folderName, setFolderName] = useState('')
   const [selected, setSelected] = useState<LibraryFile | null>(null)
   const [text, setText] = useState('')
+  const [snippets, setSnippets] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [dragging, setDragging] = useState(false)
 
@@ -33,20 +33,18 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
   )
 
   async function load() {
-    const [nextFolders, nextFiles, nextRecent, nextProjects, nextTags] = await Promise.all([
+    const [nextFolders, nextFiles, nextProjects, nextTags] = await Promise.all([
       api.listFolders('files'),
       api.listFiles({
         folder_id: folderId || undefined,
         q: query || undefined,
         kind: mediaOnly ? 'image' : undefined,
       }),
-      api.listFiles({ recent: 'true', kind: mediaOnly ? 'image' : undefined }),
       api.listProjects(),
       api.listTags(),
     ])
     setFolders(nextFolders)
     setFiles(nextFiles)
-    setRecent(nextRecent)
     setProjects(nextProjects)
     setTags(nextTags)
   }
@@ -54,6 +52,27 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
   useEffect(() => {
     void load().catch((err) => setError(err instanceof Error ? err.message : 'Could not load library'))
   }, [folderId, query, mediaOnly])
+
+  useEffect(() => {
+    const readable = files.filter((file) => file.kind === 'markdown' || file.kind === 'code' || file.kind === 'document' || file.kind === 'spreadsheet')
+    if (readable.length === 0) return
+    let cancelled = false
+    void Promise.all(
+      readable.map(async (file) => {
+        try {
+          const payload = await api.fileText(file.id)
+          return [file.id, (payload.content ?? '').slice(0, 900)] as const
+        } catch {
+          return [file.id, ''] as const
+        }
+      }),
+    ).then((entries) => {
+      if (!cancelled) setSnippets(Object.fromEntries(entries))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [files])
 
   async function upload(list: FileList | File[]) {
     const filesToUpload = Array.from(list)
@@ -149,49 +168,30 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
             <Label htmlFor="library-search">Search files</Label>
             <Input id="library-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filename, description, or extracted text" />
           </div>
-          {recent.length > 0 ? (
-            <div>
-              <p className="mb-2 text-sm font-medium">Recent</p>
-              <ul className="space-y-1">
-                {recent.map((file) => (
-                  <li key={file.id}>
-                    <button type="button" className="max-w-full truncate text-left text-sm underline underline-offset-4" onClick={() => void openFile(file)}>
-                      {file.name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          <div className="space-y-1">
+          {files.length === 0 ? <p className="text-muted">No files in this folder.</p> : null}
+          <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 xl:grid-cols-3">
             {files.map((file) => (
-              <Card key={file.id} className="space-y-2">
-                {file.kind === 'image' ? (
-                  <button type="button" onClick={() => void openFile(file)}>
-                    <img src={`/api/v1/files/${file.id}/thumb`} alt={file.name} className="h-36 max-w-sm object-cover" />
-                  </button>
-                ) : null}
-                <button type="button" className="block max-w-full truncate text-left font-medium" onClick={() => void openFile(file)}>
+              <article key={file.id} className="min-w-0">
+                <FilePreview file={file} text={snippets[file.id]} onOpen={() => void openFile(file)} />
+                <button type="button" className="mt-3 block max-w-full truncate text-left font-medium underline underline-offset-4" onClick={() => void openFile(file)}>
                   {file.name}
                 </button>
-                {file.is_pinned ? <p className="text-xs text-muted">Pinned</p> : null}
-                <p className="text-xs text-muted">
+                <p className="mt-1 text-xs text-muted">
+                  {file.is_pinned ? 'Pinned, ' : ''}
                   {file.extension || 'file'}, {formatSize(file.size_bytes)}, {new Date(file.created_at).toLocaleDateString()}
                 </p>
-                <div className="flex flex-wrap gap-2">
-                  <a href={`/api/v1/files/${file.id}/download`}>
-                    <Button size="sm" variant="outline">
-                      Download
-                    </Button>
+                <div className="mt-2 flex flex-wrap gap-3">
+                  <a className="text-sm underline underline-offset-4" href={`/api/v1/files/${file.id}/download`}>
+                    Download
                   </a>
-                  <Button size="sm" variant="ghost" onClick={() => void api.updateFile(file.id, { is_pinned: !file.is_pinned }).then(load)}>
+                  <button type="button" className="text-sm text-muted hover:text-foreground" onClick={() => void api.updateFile(file.id, { is_pinned: !file.is_pinned }).then(load)}>
                     {file.is_pinned ? 'Unpin' : 'Pin'}
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => void api.deleteFile(file.id).then(load)}>
+                  </button>
+                  <button type="button" className="text-sm text-muted hover:text-foreground" onClick={() => void api.deleteFile(file.id).then(load)}>
                     Delete
-                  </Button>
+                  </button>
                 </div>
-              </Card>
+              </article>
             ))}
           </div>
         </div>
@@ -304,5 +304,51 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
         </div>
       ) : null}
     </div>
+  )
+}
+
+function FilePreview({ file, text, onOpen }: { file: LibraryFile; text?: string; onOpen: () => void }) {
+  const frame = 'flex h-52 w-full items-center justify-center bg-background'
+
+  if (file.kind === 'image') {
+    return (
+      <button type="button" className={`${frame} overflow-hidden`} onClick={onOpen}>
+        <img src={`/api/v1/files/${file.id}/thumb`} alt={file.name} className="h-full w-full object-contain" />
+      </button>
+    )
+  }
+
+  if (file.kind === 'video') {
+    return (
+      <div className="bg-background">
+        <video className="h-52 w-full object-contain" src={`/api/v1/files/${file.id}/preview`} controls preload="metadata" playsInline />
+      </div>
+    )
+  }
+
+  if (file.kind === 'audio') {
+    return (
+      <div className={`${frame} px-4`}>
+        <audio className="w-full" src={`/api/v1/files/${file.id}/preview`} controls preload="metadata" />
+      </div>
+    )
+  }
+
+  if (file.extension === 'pdf') {
+    return <iframe title={file.name} src={`/api/v1/files/${file.id}/preview`} className="h-52 w-full bg-background" />
+  }
+
+  if (text?.trim()) {
+    return (
+      <button type="button" className={`${frame} items-start overflow-hidden p-0 text-left`} onClick={onOpen}>
+        <pre className="h-full w-full overflow-hidden whitespace-pre-wrap p-4 font-serif text-base leading-relaxed text-foreground">{text}</pre>
+      </button>
+    )
+  }
+
+  return (
+    <button type="button" className={frame} onClick={onOpen}>
+      <span className="font-serif text-3xl text-muted">{file.extension || 'file'}</span>
+    </button>
   )
 }
