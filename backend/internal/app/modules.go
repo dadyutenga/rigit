@@ -485,7 +485,7 @@ func (h *Handler) Trash(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) listDeletedFiles(r *http.Request, userID pgtype.UUID) ([]fileView, error) {
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT id, folder_id, project_id, name, original_name, extension, mime_type, size_bytes,
-		       description, width, height, is_pinned, created_at, updated_at, deleted_at
+		       description, width, height, duration_seconds, is_pinned, created_at, updated_at, deleted_at
 		FROM files WHERE user_id = $1 AND deleted_at IS NOT NULL
 		ORDER BY deleted_at DESC`, userID)
 	if err != nil {

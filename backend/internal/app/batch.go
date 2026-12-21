@@ -127,7 +127,17 @@ func (h *Handler) mapKnowledgeList(r *http.Request, userID pgtype.UUID, rows []k
 			UpdatedAt:   TimeString(row.UpdatedAt),
 			ArchivedAt:  TimePtr(row.ArchivedAt),
 			Tags:        tags,
+			VoiceNotes:  []voiceNoteView{},
 		})
+	}
+	notes, err := h.loadVoiceNotes(r.Context(), userID, idsForTags)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if clips := notes[out[i].ID]; clips != nil {
+			out[i].VoiceNotes = clips
+		}
 	}
 	return out, nil
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { api, type Folder, type KnowledgeItem, type KnowledgeType, type KnowledgeVersion, type LinkedNote, type LibraryFile, type Project, type Tag } from '@/lib/api'
+import { api, type Folder, type KnowledgeItem, type KnowledgeType, type KnowledgeVersion, type LinkedNote, type LibraryFile, type Project, type Tag, type VoiceClip } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -10,6 +10,8 @@ import { TagPicker } from '@/components/TagPicker'
 import { Label } from '@/components/ui/label'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { LoadingState } from '@/components/LoadingState'
+import { VoiceRecorder } from '@/components/VoiceRecorder'
+import { VoiceNotePlayer } from '@/components/VoiceNotePlayer'
 
 const types: KnowledgeType[] = ['note', 'inspiration', 'bookmark', 'quote', 'person', 'book', 'paper', 'website', 'video', 'article', 'product', 'technology', 'idea']
 
@@ -29,7 +31,9 @@ export function KnowledgeEditorPage() {
   const [status, setStatus] = useState('')
   const [loading, setLoading] = useState(!isNew)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [pendingVoice, setPendingVoice] = useState<VoiceClip | null>(null)
   const saveTimer = useRef<number | null>(null)
+  const voiceUploadRef = useRef(false)
   const draftKey = `rigit-draft-${id ?? 'new'}`
 
   useEffect(() => {
@@ -63,7 +67,11 @@ export function KnowledgeEditorPage() {
     localStorage.setItem(draftKey, item.content ?? '')
     if (isNew || !id || !item.title) return
     if (saveTimer.current) window.clearTimeout(saveTimer.current)
-    saveTimer.current = window.setTimeout(() => {
+    const attempt = () => {
+      if (voiceUploadRef.current) {
+        saveTimer.current = window.setTimeout(attempt, 900)
+        return
+      }
       void api
         .updateKnowledge(id, {
           type: item.type,
@@ -78,12 +86,16 @@ export function KnowledgeEditorPage() {
           tag_ids: tagIds,
         })
         .then((saved) => {
-          setItem(saved)
+          setItem((current) => ({
+            ...saved,
+            voice_notes: saved.voice_notes ?? current.voice_notes,
+          }))
           setStatus('Autosaved')
           localStorage.removeItem(draftKey)
         })
         .catch(() => setStatus('Autosave failed'))
-    }, 900)
+    }
+    saveTimer.current = window.setTimeout(attempt, 900)
     return () => {
       if (saveTimer.current) window.clearTimeout(saveTimer.current)
     }
@@ -106,7 +118,36 @@ export function KnowledgeEditorPage() {
     const saved = isNew ? await api.createKnowledge(body) : await api.updateKnowledge(id!, body)
     localStorage.removeItem(draftKey)
     navigate(`/knowledge/${saved.id}`)
-    setItem(saved)
+    setItem((current) => ({
+      ...saved,
+      voice_notes: saved.voice_notes ?? current.voice_notes,
+    }))
+  }
+
+  async function onSendVoice(file: File, durationSeconds: number) {
+    voiceUploadRef.current = true
+    try {
+      if (!isNew && id) {
+        const clip = await api.attachVoiceNote(id, file, durationSeconds)
+        setItem((current) => {
+          const notes = current.voice_notes ?? []
+          if (notes.some((entry) => entry.id === clip.id)) return current
+          return { ...current, voice_notes: [...notes, clip] }
+        })
+        return
+      }
+      const saved = await api.createVoiceNote(file, {
+        duration_seconds: durationSeconds,
+        title: item.title ?? '',
+        content: item.content ?? '',
+        folder_id: item.folder_id,
+        project_id: item.project_id,
+      })
+      localStorage.removeItem(draftKey)
+      navigate(`/knowledge/${saved.id}`)
+    } finally {
+      voiceUploadRef.current = false
+    }
   }
 
   async function attachFile(fileId: string) {
@@ -183,6 +224,10 @@ export function KnowledgeEditorPage() {
             {words} words, {Math.max(1, Math.round(words / 200) || 0)} min read
             {status ? `, ${status}` : ''}
           </p>
+          <VoiceRecorder onSend={onSendVoice} />
+          {(item.voice_notes ?? []).map((clip) => (
+            <VoiceNotePlayer key={clip.id} clip={clip} onDelete={isNew || !id ? undefined : () => setPendingVoice(clip)} />
+          ))}
           {!isNew ? (
             <select className="w-full" defaultValue="" onChange={(event) => event.target.value && void attachFile(event.target.value)}>
               <option value="">Attach a library file</option>
@@ -248,7 +293,10 @@ export function KnowledgeEditorPage() {
                     variant="ghost"
                     onClick={() =>
                       void api.restoreKnowledgeVersion(id!, version.id).then((saved) => {
-                        setItem(saved)
+                        setItem((current) => ({
+                          ...saved,
+                          voice_notes: saved.voice_notes ?? current.voice_notes,
+                        }))
                         return api.knowledgeVersions(id!).then(setVersions)
                       })
                     }
@@ -260,6 +308,29 @@ export function KnowledgeEditorPage() {
             </ul>
           </Card>
         </div>
+      ) : null}
+      {pendingVoice && id && !isNew ? (
+        <ConfirmDialog
+          title="Delete this recording?"
+          body="The voice note will be removed from this note."
+          onConfirm={() => {
+            const clipId = pendingVoice.id
+            void api
+              .deleteVoiceNote(id, clipId)
+              .then(() => {
+                setItem((current) => ({
+                  ...current,
+                  voice_notes: (current.voice_notes ?? []).filter((clip) => clip.id !== clipId),
+                }))
+                setPendingVoice(null)
+              })
+              .catch((err) => {
+                setPendingVoice(null)
+                setStatus(err instanceof Error ? err.message : 'Could not delete the recording')
+              })
+          }}
+          onCancel={() => setPendingVoice(null)}
+        />
       ) : null}
       {confirmDelete && id ? (
         <ConfirmDialog

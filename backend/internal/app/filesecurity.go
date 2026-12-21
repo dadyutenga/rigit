@@ -38,9 +38,11 @@ var extensionMIME = map[string]string{
 	"gz":   "application/gzip",
 	"mp4":  "video/mp4",
 	"webm": "video/webm",
+	"weba": "audio/webm",
 	"mp3":  "audio/mpeg",
 	"wav":  "audio/wav",
 	"ogg":  "audio/ogg",
+	"m4a":  "audio/mp4",
 }
 
 type fileScanner struct {
@@ -110,7 +112,8 @@ func isSafeBinaryMIME(mime string) bool {
 	switch mime {
 	case "image/png", "image/jpeg", "image/gif", "image/webp",
 		"application/pdf", "application/zip", "application/gzip",
-		"video/mp4", "video/webm", "audio/mpeg", "audio/wav", "audio/ogg":
+		"video/mp4", "video/webm", "audio/mpeg", "audio/wav", "audio/ogg",
+		"audio/webm", "audio/mp4":
 		return true
 	default:
 		return false
@@ -142,6 +145,37 @@ func isExecutable(data []byte) bool {
 		bytes.HasPrefix(data, []byte("\xcf\xfa\xed\xfe"))
 }
 
+// mimeForContainer decides audio vs video from magic bytes and the extension.
+// The browser Content-Type is ignored.
+func mimeForContainer(ext string, data []byte) (string, bool) {
+	switch {
+	case bytes.HasPrefix(data, []byte{0x1A, 0x45, 0xDF, 0xA3}):
+		switch ext {
+		case "weba":
+			return "audio/webm", true
+		case "webm":
+			return "video/webm", true
+		}
+	case bytes.HasPrefix(data, []byte("OggS")):
+		if ext == "ogg" {
+			return "audio/ogg", true
+		}
+	case len(data) >= 8 && bytes.Equal(data[4:8], []byte("ftyp")):
+		switch ext {
+		case "m4a":
+			return "audio/mp4", true
+		case "mp4":
+			return "video/mp4", true
+		}
+	}
+	return "", false
+}
+
+func stripMIMEParams(mime string) string {
+	mime = strings.TrimSpace(strings.Split(mime, ";")[0])
+	return strings.ToLower(strings.TrimSpace(mime))
+}
+
 func inspectUpload(filename string, data []byte) (string, string, error) {
 	name := sanitizeFilename(filename)
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
@@ -158,27 +192,75 @@ func inspectUpload(filename string, data []byte) (string, string, error) {
 		return "", "", fmt.Errorf("executable files are not allowed")
 	}
 	mime := detectMIME(data)
+	if media, ok := mimeForContainer(ext, data); ok {
+		mime = media
+	}
+	mime = stripMIMEParams(mime)
+	if mime == "" {
+		mime = "application/octet-stream"
+	}
 	if !isSafeBinaryMIME(mime) && (strings.HasPrefix(mime, "text/html") || looksLikeHTML(data) || looksLikeSVG(data) || strings.Contains(mime, "javascript")) {
 		return "", "", fmt.Errorf("scriptable files are not allowed")
 	}
 	if expected, ok := extensionMIME[ext]; ok && mime != expected && !(ext == "jpg" && mime == "image/jpeg") {
 		return "", "", fmt.Errorf("file content does not match the .%s extension", ext)
 	}
-	if mime == "" {
-		mime = "application/octet-stream"
-	}
 	return name, mime, nil
 }
 
 func safeServeType(mime string, inline bool) (string, bool) {
-	mime = strings.ToLower(strings.TrimSpace(strings.Split(mime, ";")[0]))
+	mime = stripMIMEParams(mime)
 	switch mime {
 	case "image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf",
-		"video/mp4", "video/webm", "audio/mpeg", "audio/wav", "audio/ogg", "audio/mp4", "text/plain":
+		"video/mp4", "video/webm", "audio/mpeg", "audio/wav", "audio/ogg", "audio/webm", "audio/mp4", "text/plain":
 		return mime, inline
 	default:
 		return "application/octet-stream", false
 	}
+}
+
+// sniffUnsafe reports content that must never be served inline, even when the
+// stored type is on the safe list. Known container sniffs such as video/webm
+// for an EBML header, or application/ogg for an Ogg page, are not unsafe:
+// they must not replace a stored audio type.
+func sniffUnsafe(data []byte) bool {
+	if isExecutable(data) {
+		return true
+	}
+	sniffed := stripMIMEParams(detectMIME(data))
+	switch {
+	case strings.HasPrefix(sniffed, "text/html"),
+		sniffed == "application/xhtml+xml",
+		sniffed == "image/svg+xml",
+		strings.Contains(sniffed, "javascript"),
+		sniffed == "application/x-msdownload",
+		sniffed == "application/x-msdos-program",
+		sniffed == "application/x-executable",
+		sniffed == "application/x-dosexec",
+		sniffed == "application/x-elf",
+		sniffed == "application/x-sharedlib",
+		sniffed == "application/x-mach-binary":
+		return true
+	}
+	if strings.HasPrefix(sniffed, "text/") || strings.Contains(sniffed, "xml") {
+		if looksLikeHTML(data) || looksLikeSVG(data) {
+			return true
+		}
+	}
+	return false
+}
+
+// chooseServeMIME serves the stored type when it is safe to inline.
+// The byte sniff only blocks executables, HTML, and other active content.
+// An EBML header sniffed as video/webm does not reclassify stored audio/webm.
+func chooseServeMIME(storedMIME string, header []byte, inline, thumb bool) (string, bool) {
+	if sniffUnsafe(header) {
+		return "application/octet-stream", false
+	}
+	if thumb {
+		return "image/jpeg", inline
+	}
+	return safeServeType(storedMIME, inline)
 }
 
 func contentDisposition(inline bool, name string) string {

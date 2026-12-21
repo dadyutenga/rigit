@@ -388,6 +388,18 @@ code {
   }
 }
 
+@keyframes voice-rec-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .voice-rec-pulse {
+    animation: voice-rec-pulse 1.2s var(--ease-out) infinite;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     scroll-behavior: auto;
@@ -396,7 +408,8 @@ code {
 
   .loading-spinner,
   .dialog-backdrop,
-  .dialog-panel {
+  .dialog-panel,
+  .voice-rec-pulse {
     animation: none;
   }
 

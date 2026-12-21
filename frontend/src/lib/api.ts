@@ -47,6 +47,14 @@ export type Task = {
   tags: Tag[]
 }
 
+export type VoiceClip = {
+  id: string
+  name: string
+  mime_type: string
+  duration_seconds: number | null
+  created_at: string
+}
+
 export type KnowledgeType =
   | 'note'
   | 'inspiration'
@@ -80,6 +88,7 @@ export type KnowledgeItem = {
   updated_at: string
   archived_at: string | null
   tags: Tag[]
+  voice_notes?: VoiceClip[]
 }
 
 export type SearchHit = {
@@ -111,6 +120,7 @@ export type LibraryFile = {
   description: string | null
   width: number | null
   height: number | null
+  duration_seconds?: number | null
   is_pinned: boolean
   kind: string
   created_at: string
@@ -429,6 +439,33 @@ export const api = {
     request<{ ok: boolean }>(`/api/v1/files/${id}/links`, { method: 'POST', body: JSON.stringify(body) }),
   uploadFiles: (files: File[], extra: Record<string, string> = {}, onProgress?: (percent: number) => void) =>
     uploadFiles(files, extra, onProgress),
+  createVoiceNote: (
+    file: File,
+    fields: {
+      duration_seconds: number
+      title?: string
+      content?: string
+      folder_id?: string | null
+      project_id?: string | null
+    },
+  ) => {
+    const body = new FormData()
+    body.append('file', file)
+    body.append('duration_seconds', String(fields.duration_seconds))
+    if (fields.title !== undefined) body.append('title', fields.title)
+    if (fields.content !== undefined) body.append('content', fields.content)
+    if (fields.folder_id) body.append('folder_id', fields.folder_id)
+    if (fields.project_id) body.append('project_id', fields.project_id)
+    return postMultipart<KnowledgeItem>('/api/v1/knowledge/voice', body)
+  },
+  attachVoiceNote: (id: string, file: File, duration: number) => {
+    const body = new FormData()
+    body.append('file', file)
+    body.append('duration_seconds', String(duration))
+    return postMultipart<VoiceClip>(`/api/v1/knowledge/${id}/voice`, body)
+  },
+  deleteVoiceNote: (noteId: string, fileId: string) =>
+    request<{ ok: boolean }>(`/api/v1/knowledge/${noteId}/voice/${fileId}`, { method: 'DELETE' }),
   knowledgeVersions: (id: string) => request<KnowledgeVersion[]>(`/api/v1/knowledge/${id}/versions`),
   restoreKnowledgeVersion: (id: string, versionId: string) =>
     request<KnowledgeItem>(`/api/v1/knowledge/${id}/versions/restore`, {
@@ -480,6 +517,46 @@ export const api = {
   analytics: () => request<Analytics>('/api/v1/analytics'),
   storage: () => request<StorageStatus>('/api/v1/storage'),
   importWorkspace: (file: File) => importWorkspace(file),
+}
+
+async function postMultipart<T>(path: string, body: FormData): Promise<T> {
+  if (!csrfToken) await ensureCsrf()
+
+  const send = () =>
+    new Promise<T>((resolve, reject) => {
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', path)
+      xhr.withCredentials = true
+      xhr.setRequestHeader('X-CSRF-Token', csrfToken)
+      xhr.onload = () => {
+        try {
+          const payload = JSON.parse(xhr.responseText) as Envelope<T>
+          if (xhr.status === 403) {
+            reject(Object.assign(new Error(payload.error?.message ?? 'Request failed'), { status: 403 }))
+            return
+          }
+          if (xhr.status < 200 || xhr.status >= 300 || payload.error || payload.data == null) {
+            reject(new Error(payload.error?.message ?? 'Request failed'))
+            return
+          }
+          resolve(payload.data)
+        } catch (err) {
+          reject(err instanceof Error ? err : new Error('Could not upload voice note'))
+        }
+      }
+      xhr.onerror = () => reject(new Error('Could not upload voice note'))
+      xhr.send(body)
+    })
+
+  try {
+    return await send()
+  } catch (err) {
+    if (err instanceof Error && 'status' in err && (err as { status?: number }).status === 403) {
+      await ensureCsrf()
+      return send()
+    }
+    throw err
+  }
 }
 
 export async function uploadFiles(files: File[], extra: Record<string, string> = {}, onProgress?: (percent: number) => void) {

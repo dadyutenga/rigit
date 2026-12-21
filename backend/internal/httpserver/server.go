@@ -83,10 +83,13 @@ func (s *Server) Handler() http.Handler {
 
 			r.Get("/knowledge", s.app.ListKnowledge)
 			r.Post("/knowledge", s.app.CreateKnowledge)
+			r.Post("/knowledge/voice", s.app.CreateKnowledgeVoice)
 			r.Get("/knowledge/{id}", s.app.GetKnowledge)
 			r.Patch("/knowledge/{id}", s.app.UpdateKnowledge)
 			r.Delete("/knowledge/{id}", s.app.DeleteKnowledge)
 			r.Post("/knowledge/{id}/restore", s.app.RestoreKnowledge)
+			r.Post("/knowledge/{id}/voice", s.app.AddKnowledgeVoice)
+			r.Delete("/knowledge/{id}/voice/{fileId}", s.app.DeleteKnowledgeVoice)
 
 			r.Get("/tags", s.app.ListTags)
 			r.Post("/tags", s.app.CreateTag)

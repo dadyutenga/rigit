@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { api, type Folder, type KnowledgeItem } from '@/lib/api'
+import { api, type Folder, type KnowledgeItem, type VoiceClip } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { LoadingState } from '@/components/LoadingState'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { VoiceRecorder } from '@/components/VoiceRecorder'
+import { VoiceNotePlayer } from '@/components/VoiceNotePlayer'
 
 const types = ['all', 'note', 'inspiration', 'bookmark', 'quote', 'person', 'book', 'paper', 'website', 'video', 'article', 'product', 'technology', 'idea'] as const
 
@@ -19,6 +21,9 @@ export function KnowledgePage() {
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(true)
   const [pendingDelete, setPendingDelete] = useState<KnowledgeItem | null>(null)
+  const [pendingClip, setPendingClip] = useState<{ noteId: string; clip: VoiceClip } | null>(null)
+  const [clipError, setClipError] = useState<{ noteId: string; message: string } | null>(null)
+  const [listError, setListError] = useState('')
   const folderId = params.get('folder_id') ?? ''
   const pageSize = 40
 
@@ -62,10 +67,27 @@ export function KnowledgePage() {
           <h1>Notes</h1>
           <p className="mt-1 text-sm text-muted">Notes, quotes, bookmarks, and other things you kept.</p>
         </div>
-        <Link to="/knowledge/new">
-          <Button>New note</Button>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <VoiceRecorder
+            onSend={async (file, durationSeconds) => {
+              await api.createVoiceNote(file, { duration_seconds: durationSeconds })
+              try {
+                await load(0)
+              } catch (err) {
+                setListError(err instanceof Error ? err.message : 'Could not refresh notes')
+              }
+            }}
+          />
+          <Link to="/knowledge/new">
+            <Button>New note</Button>
+          </Link>
+        </div>
       </div>
+      {listError ? (
+        <p className="text-sm text-pretty text-danger" role="alert">
+          {listError}
+        </p>
+      ) : null}
       <div className="flex flex-wrap gap-2">
         {types.map((item) => (
           <Button key={item} size="sm" variant={type === item ? 'selected' : 'outline'} onClick={() => setParams(item === 'all' ? {} : { type: item })}>
@@ -98,10 +120,20 @@ export function KnowledgePage() {
         {items.map((item) => (
           <Card key={item.id}>
             <div className="flex items-start justify-between gap-3">
-              <div>
+              <div className="min-w-0 flex-1">
                 <Link to={`/knowledge/${item.id}`} className="font-medium">
                   {item.title}
                 </Link>
+                {(item.voice_notes ?? []).map((clip) => (
+                  <div key={clip.id} className="mt-2">
+                    <VoiceNotePlayer clip={clip} onDelete={() => setPendingClip({ noteId: item.id, clip })} />
+                  </div>
+                ))}
+                {clipError?.noteId === item.id ? (
+                  <p className="mt-1 text-sm text-pretty text-danger" role="alert">
+                    {clipError.message}
+                  </p>
+                ) : null}
                 {item.is_pinned ? <p className="mt-1 text-xs text-muted">Pinned</p> : null}
                 <p className="mt-1 text-xs text-muted">{item.type}</p>
                 {item.source_url ? (
@@ -122,6 +154,31 @@ export function KnowledgePage() {
           </Card>
         ))}
       </div>
+      {pendingClip ? (
+        <ConfirmDialog
+          title="Delete this recording?"
+          body="The voice note will be removed from this note."
+          onConfirm={() => {
+            const { noteId, clip } = pendingClip
+            void api
+              .deleteVoiceNote(noteId, clip.id)
+              .then(async () => {
+                setPendingClip(null)
+                setClipError(null)
+                try {
+                  await load(0)
+                } catch (err) {
+                  setClipError({ noteId, message: err instanceof Error ? err.message : 'Could not refresh notes' })
+                }
+              })
+              .catch((err) => {
+                setPendingClip(null)
+                setClipError({ noteId, message: err instanceof Error ? err.message : 'Could not delete the recording' })
+              })
+          }}
+          onCancel={() => setPendingClip(null)}
+        />
+      ) : null}
       {pendingDelete ? (
         <ConfirmDialog
           title={`Delete ${pendingDelete.title}?`}

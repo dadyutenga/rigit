@@ -21,6 +21,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/ledongthuc/pdf"
 	"golang.org/x/image/draw"
@@ -28,23 +29,24 @@ import (
 )
 
 type fileView struct {
-	ID           string    `json:"id"`
-	FolderID     *string   `json:"folder_id"`
-	ProjectID    *string   `json:"project_id"`
-	Name         string    `json:"name"`
-	OriginalName string    `json:"original_name"`
-	Extension    string    `json:"extension"`
-	MimeType     string    `json:"mime_type"`
-	SizeBytes    int64     `json:"size_bytes"`
-	Description  *string   `json:"description"`
-	Width        *int      `json:"width"`
-	Height       *int      `json:"height"`
-	IsPinned     bool      `json:"is_pinned"`
-	Kind         string    `json:"kind"`
-	CreatedAt    string    `json:"created_at"`
-	UpdatedAt    string    `json:"updated_at"`
-	DeletedAt    *string   `json:"deleted_at"`
-	Tags         []tagView `json:"tags"`
+	ID              string    `json:"id"`
+	FolderID        *string   `json:"folder_id"`
+	ProjectID       *string   `json:"project_id"`
+	Name            string    `json:"name"`
+	OriginalName    string    `json:"original_name"`
+	Extension       string    `json:"extension"`
+	MimeType        string    `json:"mime_type"`
+	SizeBytes       int64     `json:"size_bytes"`
+	Description     *string   `json:"description"`
+	Width           *int      `json:"width"`
+	Height          *int      `json:"height"`
+	DurationSeconds *int      `json:"duration_seconds"`
+	IsPinned        bool      `json:"is_pinned"`
+	Kind            string    `json:"kind"`
+	CreatedAt       string    `json:"created_at"`
+	UpdatedAt       string    `json:"updated_at"`
+	DeletedAt       *string   `json:"deleted_at"`
+	Tags            []tagView `json:"tags"`
 }
 
 type folderView struct {
@@ -55,12 +57,15 @@ type folderView struct {
 }
 
 func fileKind(ext, mime string) string {
+	if strings.HasPrefix(stripMIMEParams(mime), "audio/") {
+		return "audio"
+	}
 	switch ext {
 	case "png", "jpg", "jpeg", "webp", "gif", "svg":
 		return "image"
 	case "mp4", "webm", "mov":
 		return "video"
-	case "mp3", "wav", "ogg", "m4a":
+	case "mp3", "wav", "ogg", "m4a", "weba":
 		return "audio"
 	case "md", "mdx":
 		return "markdown"
@@ -240,7 +245,7 @@ func (h *Handler) ListFiles(w http.ResponseWriter, r *http.Request) {
 
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT id, folder_id, project_id, name, original_name, extension, mime_type, size_bytes,
-		       description, width, height, is_pinned, created_at, updated_at, deleted_at
+		       description, width, height, duration_seconds, is_pinned, created_at, updated_at, deleted_at
 		FROM files
 		WHERE user_id = $1
 		  AND (($2 AND deleted_at IS NOT NULL) OR (NOT $2 AND deleted_at IS NULL))
@@ -524,6 +529,10 @@ func (h *Handler) LinkFile(w http.ResponseWriter, r *http.Request) {
 		SELECT $1, $2, $3, $4
 		WHERE EXISTS (SELECT 1 FROM files WHERE id = $1 AND user_id = $5 AND deleted_at IS NULL)`,
 		id, nullableUUID(knowledgeID), nullableUUID(projectID), nullableUUID(taskID), user.ID)
+	if isUniqueViolation(err) {
+		httpx.JSON(w, http.StatusOK, map[string]bool{"ok": true})
+		return
+	}
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not link file")
 		return
@@ -559,10 +568,10 @@ func (h *Handler) serveStoredFile(w http.ResponseWriter, r *http.Request, inline
 	if !ok {
 		return
 	}
-	var key, name string
+	var key, name, storedMIME string
 	err := h.pool.QueryRow(r.Context(), `
-		SELECT storage_key, original_name FROM files
-		WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`, id, user.ID).Scan(&key, &name)
+		SELECT storage_key, original_name, mime_type FROM files
+		WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`, id, user.ID).Scan(&key, &name, &storedMIME)
 	if err != nil {
 		notFoundOrError(w, err, "File not found", "Could not open file")
 		return
@@ -601,10 +610,7 @@ func (h *Handler) serveStoredFile(w http.ResponseWriter, r *http.Request, inline
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not read file")
 		return
 	}
-	servedMIME, allowInline := safeServeType(detectMIME(header[:n]), inline)
-	if thumb {
-		servedMIME, allowInline = "image/jpeg", inline
-	}
+	servedMIME, allowInline := chooseServeMIME(storedMIME, header[:n], inline, thumb)
 	w.Header().Set("Content-Type", servedMIME)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
@@ -664,7 +670,7 @@ func (h *Handler) loadFile(r *http.Request, userID pgtype.UUID, rawID string) (f
 	}
 	row := h.pool.QueryRow(r.Context(), `
 		SELECT id, folder_id, project_id, name, original_name, extension, mime_type, size_bytes,
-		       description, width, height, is_pinned, created_at, updated_at, deleted_at
+		       description, width, height, duration_seconds, is_pinned, created_at, updated_at, deleted_at
 		FROM files WHERE id = $1 AND user_id = $2`, id, userID)
 	item, err := scanFile(row)
 	if err != nil {
@@ -682,9 +688,9 @@ func scanFile(row scanner) (fileView, error) {
 	var id, folderID, projectID pgtype.UUID
 	var item fileView
 	var created, updated, deleted pgtype.Timestamptz
-	var width, height *int
+	var width, height, duration *int
 	err := row.Scan(&id, &folderID, &projectID, &item.Name, &item.OriginalName, &item.Extension, &item.MimeType, &item.SizeBytes,
-		&item.Description, &width, &height, &item.IsPinned, &created, &updated, &deleted)
+		&item.Description, &width, &height, &duration, &item.IsPinned, &created, &updated, &deleted)
 	if err != nil {
 		return fileView{}, err
 	}
@@ -693,6 +699,7 @@ func scanFile(row scanner) (fileView, error) {
 	item.ProjectID = ids.OptionalString(projectID)
 	item.Width = width
 	item.Height = height
+	item.DurationSeconds = duration
 	item.Kind = fileKind(item.Extension, item.MimeType)
 	item.CreatedAt = TimeString(created)
 	item.UpdatedAt = TimeString(updated)
@@ -821,6 +828,11 @@ func nullableInt(value int) any {
 		return nil
 	}
 	return value
+}
+
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
 func intPtr(value int) *int {

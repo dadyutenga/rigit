@@ -11,23 +11,24 @@ import (
 )
 
 type knowledgeView struct {
-	ID          string    `json:"id"`
-	ProjectID   *string   `json:"project_id"`
-	Type        string    `json:"type"`
-	Title       string    `json:"title"`
-	Content     *string   `json:"content"`
-	SourceURL   *string   `json:"source_url"`
-	IsPinned    bool      `json:"is_pinned"`
-	FolderID    *string   `json:"folder_id"`
-	Category    *string   `json:"category"`
-	IsFavorite  bool      `json:"is_favorite"`
-	CoverFileID *string   `json:"cover_file_id"`
-	WordCount   int       `json:"word_count"`
-	ReadingMin  int       `json:"reading_minutes"`
-	CreatedAt   string    `json:"created_at"`
-	UpdatedAt   string    `json:"updated_at"`
-	ArchivedAt  *string   `json:"archived_at"`
-	Tags        []tagView `json:"tags"`
+	ID          string          `json:"id"`
+	ProjectID   *string         `json:"project_id"`
+	Type        string          `json:"type"`
+	Title       string          `json:"title"`
+	Content     *string         `json:"content"`
+	SourceURL   *string         `json:"source_url"`
+	IsPinned    bool            `json:"is_pinned"`
+	FolderID    *string         `json:"folder_id"`
+	Category    *string         `json:"category"`
+	IsFavorite  bool            `json:"is_favorite"`
+	CoverFileID *string         `json:"cover_file_id"`
+	WordCount   int             `json:"word_count"`
+	ReadingMin  int             `json:"reading_minutes"`
+	CreatedAt   string          `json:"created_at"`
+	UpdatedAt   string          `json:"updated_at"`
+	ArchivedAt  *string         `json:"archived_at"`
+	Tags        []tagView       `json:"tags"`
+	VoiceNotes  []voiceNoteView `json:"voice_notes"`
 }
 
 type knowledgeWrite struct {
@@ -64,8 +65,16 @@ func (h *Handler) mapKnowledge(r *http.Request, userID, id, projectID pgtype.UUI
 		UpdatedAt:  TimeString(updated),
 		ArchivedAt: TimePtr(archived),
 		Tags:       mapTags(tags),
+		VoiceNotes: []voiceNoteView{},
 	}
 	h.attachKnowledgeMeta(r, id, &view)
+	notes, err := h.loadVoiceNotes(r.Context(), userID, []pgtype.UUID{id})
+	if err != nil {
+		return knowledgeView{}, err
+	}
+	if clips := notes[ids.String(id)]; clips != nil {
+		view.VoiceNotes = clips
+	}
 	return view, nil
 }
 
@@ -325,7 +334,7 @@ func (h *Handler) DeleteKnowledge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Query().Get("permanent") == "true" {
-		if err := h.q.DeleteKnowledge(r.Context(), sqlcdb.DeleteKnowledgeParams{ID: id, UserID: user.ID}); err != nil {
+		if err := h.deleteKnowledgePermanent(r.Context(), user.ID, id); err != nil {
 			httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not delete item")
 			return
 		}
