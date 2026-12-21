@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type DragEvent, type FormEvent } from 'react'
+import { Folder as FolderIcon } from 'lucide-react'
 import { api, type Folder, type LibraryFile, type Project, type Tag } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -6,6 +7,8 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { TagPicker } from '@/components/TagPicker'
 import { Label } from '@/components/ui/label'
+import { LoadingState } from '@/components/LoadingState'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 
 function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
@@ -26,27 +29,50 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
   const [snippets, setSnippets] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [dragging, setDragging] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [uploading, setUploading] = useState(false)
+  const [progress, setProgress] = useState(0)
+  const [pendingDelete, setPendingDelete] = useState<{ kind: 'file' | 'folder'; id: string; name: string } | null>(null)
 
   const visibleFolders = useMemo(
     () => folders.filter((folder) => (folderId ? folder.parent_id === folderId : !folder.parent_id)),
     [folders, folderId],
   )
 
+  const crumbs = useMemo(() => {
+    const path: Folder[] = []
+    let current = folders.find((folder) => folder.id === folderId)
+    while (current) {
+      path.unshift(current)
+      current = folders.find((folder) => folder.id === current?.parent_id)
+    }
+    return path
+  }, [folders, folderId])
+
+  const currentFolder = crumbs[crumbs.length - 1]
+
   async function load() {
-    const [nextFolders, nextFiles, nextProjects, nextTags] = await Promise.all([
-      api.listFolders('files'),
-      api.listFiles({
-        folder_id: folderId || undefined,
-        q: query || undefined,
-        kind: mediaOnly ? 'image' : undefined,
-      }),
-      api.listProjects(),
-      api.listTags(),
-    ])
-    setFolders(nextFolders)
-    setFiles(nextFiles)
-    setProjects(nextProjects)
-    setTags(nextTags)
+    setLoading(true)
+    try {
+      const searching = Boolean(query.trim())
+      const [nextFolders, nextFiles, nextProjects, nextTags] = await Promise.all([
+        api.listFolders('files'),
+        api.listFiles({
+          folder_id: searching ? undefined : folderId || undefined,
+          root: searching || folderId ? undefined : 'true',
+          q: query || undefined,
+          kind: mediaOnly ? 'image' : undefined,
+        }),
+        api.listProjects(),
+        api.listTags(),
+      ])
+      setFolders(nextFolders)
+      setFiles(nextFiles)
+      setProjects(nextProjects)
+      setTags(nextTags)
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => {
@@ -79,19 +105,29 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
     if (filesToUpload.length === 0) return
     try {
       setError('')
-      await api.uploadFiles(filesToUpload, { folder_id: folderId })
+      setUploading(true)
+      setProgress(4)
+      await api.uploadFiles(filesToUpload, { folder_id: folderId }, setProgress)
       await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not upload files')
+    } finally {
+      setUploading(false)
+      setProgress(0)
     }
   }
 
   async function onCreateFolder(event: FormEvent) {
     event.preventDefault()
     if (!folderName.trim()) return
-    await api.createFolder({ name: folderName.trim(), parent_id: folderId || null, scope: 'files' })
-    setFolderName('')
-    await load()
+    try {
+      setError('')
+      await api.createFolder({ name: folderName.trim(), parent_id: folderId || null, scope: 'files' })
+      setFolderName('')
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create folder')
+    }
   }
 
   async function openFile(file: LibraryFile) {
@@ -109,6 +145,22 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
     void upload(event.dataTransfer.files)
   }
 
+  async function confirmDelete() {
+    if (!pendingDelete) return
+    try {
+      if (pendingDelete.kind === 'file') await api.deleteFile(pendingDelete.id)
+      else {
+        await api.deleteFolder(pendingDelete.id)
+        if (folderId === pendingDelete.id) setFolderId(folders.find((folder) => folder.id === pendingDelete.id)?.parent_id ?? '')
+      }
+      setPendingDelete(null)
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete that item')
+      setPendingDelete(null)
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -117,12 +169,12 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
           <p className="mt-1 text-sm text-muted">
             {mediaOnly
               ? 'Images you can attach to notes and projects.'
-              : 'Files you keep, and can attach to notes, projects, and tasks.'}
+              : 'Open a folder, then upload files into it.'}
           </p>
         </div>
         <label className="inline-flex h-9 cursor-pointer items-center bg-accent px-3 text-sm font-semibold text-accent-foreground hover:opacity-90">
-          Upload files
-          <input className="hidden" type="file" multiple onChange={(event) => event.target.files && void upload(event.target.files)} />
+          {uploading ? 'Uploading…' : currentFolder ? `Upload to ${currentFolder.name}` : 'Upload files'}
+          <input className="hidden" type="file" multiple disabled={uploading} onChange={(event) => event.target.files && void upload(event.target.files)} />
         </label>
       </div>
 
@@ -135,10 +187,37 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
       >
-        Drop files here to upload them into the current folder.
+        Drop files here to upload them into {currentFolder ? currentFolder.name : 'All files'}.
       </div>
 
+      {uploading ? (
+        <div className="space-y-2" role="status" aria-live="polite">
+          <LoadingState label={`Uploading files… ${progress}%`} />
+          <div className="upload-progress" aria-hidden="true">
+            <span style={{ transform: `scaleX(${Math.max(progress, 4) / 100})` }} />
+          </div>
+        </div>
+      ) : null}
+
       {error ? <p className="text-sm text-danger">{error}</p> : null}
+
+      <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Folder path">
+        <button type="button" className={!folderId ? 'font-medium underline underline-offset-4' : 'text-muted hover:text-foreground'} onClick={() => setFolderId('')}>
+          All files
+        </button>
+        {crumbs.map((folder) => (
+          <span key={folder.id} className="flex items-center gap-2">
+            <span className="text-muted">/</span>
+            <button
+              type="button"
+              className={folder.id === folderId ? 'font-medium underline underline-offset-4' : 'text-muted hover:text-foreground'}
+              onClick={() => setFolderId(folder.id)}
+            >
+              {folder.name}
+            </button>
+          </span>
+        ))}
+      </nav>
 
       <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
         <Card className="space-y-3">
@@ -146,16 +225,34 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
             All files
           </button>
           <ul className="space-y-1 text-sm">
-            {visibleFolders.map((folder) => (
-              <li key={folder.id} className="flex items-center justify-between gap-2">
-                <button type="button" className="text-accent" onClick={() => setFolderId(folder.id)}>
-                  {folder.name}
-                </button>
-                <button type="button" className="text-xs text-muted" onClick={() => void api.deleteFolder(folder.id).then(load)}>
-                  Delete
-                </button>
-              </li>
-            ))}
+            {folders
+              .filter((folder) => !folder.parent_id)
+              .map((folder) => (
+                <li key={folder.id} className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <button type="button" className={folderId === folder.id ? 'font-medium' : 'text-accent'} onClick={() => setFolderId(folder.id)}>
+                      {folder.name}
+                    </button>
+                    <button type="button" className="text-xs text-muted" onClick={() => setPendingDelete({ kind: 'folder', id: folder.id, name: folder.name })}>
+                      Delete
+                    </button>
+                  </div>
+                  <ul className="ml-3 space-y-1">
+                    {folders
+                      .filter((child) => child.parent_id === folder.id)
+                      .map((child) => (
+                        <li key={child.id} className="flex items-center justify-between gap-2">
+                          <button type="button" className={folderId === child.id ? 'font-medium' : 'text-accent'} onClick={() => setFolderId(child.id)}>
+                            {child.name}
+                          </button>
+                          <button type="button" className="text-xs text-muted" onClick={() => setPendingDelete({ kind: 'folder', id: child.id, name: child.name })}>
+                            Delete
+                          </button>
+                        </li>
+                      ))}
+                  </ul>
+                </li>
+              ))}
           </ul>
           <form className="space-y-2" onSubmit={onCreateFolder}>
             <div className="space-y-1">
@@ -163,7 +260,7 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
               <Input id="library-folder" value={folderName} onChange={(event) => setFolderName(event.target.value)} />
             </div>
             <Button size="sm" type="submit">
-              Create folder
+              {currentFolder ? `Create in ${currentFolder.name}` : 'Create folder'}
             </Button>
           </form>
         </Card>
@@ -173,10 +270,31 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
             <Label htmlFor="library-search">Search files</Label>
             <Input id="library-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filename, description, or extracted text" />
           </div>
-          {files.length === 0 ? <p className="text-muted">No files in this folder.</p> : null}
+          {loading ? <LoadingState label="Loading files…" /> : null}
+          {!loading && visibleFolders.length === 0 && files.length === 0 ? (
+            <p className="text-muted">{currentFolder ? 'This folder is empty. Upload a file or create a folder inside it.' : 'No files yet. Create a folder or upload a file.'}</p>
+          ) : null}
+          {!loading && !query && visibleFolders.length > 0 ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {visibleFolders.map((folder) => (
+                <button
+                  key={folder.id}
+                  type="button"
+                  className="folder-tile flex items-center gap-3 border border-border bg-card px-4 py-3 text-left"
+                  onClick={() => setFolderId(folder.id)}
+                >
+                  <FolderIcon className="size-5 text-muted" aria-hidden="true" />
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{folder.name}</span>
+                    <span className="text-xs text-muted">Folder</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : null}
           <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 xl:grid-cols-3">
             {files.map((file) => (
-              <article key={file.id} className="min-w-0">
+              <article key={file.id} className="file-tile min-w-0">
                 <FilePreview file={file} text={snippets[file.id]} onOpen={() => void openFile(file)} />
                 <button type="button" className="mt-3 block max-w-full truncate text-left font-medium underline underline-offset-4" onClick={() => void openFile(file)}>
                   {file.name}
@@ -192,7 +310,7 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
                   <button type="button" className="text-sm text-muted hover:text-foreground" onClick={() => void api.updateFile(file.id, { is_pinned: !file.is_pinned }).then(load)}>
                     {file.is_pinned ? 'Unpin' : 'Pin'}
                   </button>
-                  <button type="button" className="text-sm text-muted hover:text-foreground" onClick={() => void api.deleteFile(file.id).then(load)}>
+                  <button type="button" className="text-sm text-muted hover:text-foreground" onClick={() => setPendingDelete({ kind: 'file', id: file.id, name: file.name })}>
                     Delete
                   </button>
                 </div>
@@ -203,8 +321,8 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
       </div>
 
       {selected ? (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-foreground/40 p-4">
-          <Card className="max-h-[90vh] w-full max-w-[800px] overflow-auto space-y-3 bg-card px-6">
+        <div className="dialog-backdrop fixed inset-0 z-40 flex items-center justify-center bg-foreground/40 p-4">
+          <Card className="dialog-panel max-h-[90vh] w-full max-w-[800px] overflow-auto space-y-3 bg-card px-6">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2>{selected.name}</h2>
@@ -217,7 +335,7 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
                 Close
               </Button>
             </div>
-            {selected.kind === 'image' ? <img src={`/api/v1/files/${selected.id}/preview`} alt={selected.name} className="max-h-[50vh] w-full object-contain" /> : null}
+            {selected.kind === 'image' ? <img src={`/api/v1/files/${selected.id}/preview`} alt={selected.name} className="max-h-[50vh] w-full object-contain outline outline-1 outline-black/10" /> : null}
             {selected.extension === 'pdf' ? <iframe title={selected.name} src={`/api/v1/files/${selected.id}/preview`} className="h-[50vh] w-full rounded-md border border-border" /> : null}
             {selected.kind === 'video' ? <video controls src={`/api/v1/files/${selected.id}/preview`} className="w-full" /> : null}
             {selected.kind === 'audio' ? <audio controls src={`/api/v1/files/${selected.id}/preview`} className="w-full" /> : null}
@@ -308,6 +426,15 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
           </Card>
         </div>
       ) : null}
+
+      {pendingDelete ? (
+        <ConfirmDialog
+          title={`Delete ${pendingDelete.name}?`}
+          body={pendingDelete.kind === 'folder' ? 'The folder will be removed. Files inside it stay in the library.' : 'The file will move to Trash.'}
+          onConfirm={() => void confirmDelete()}
+          onCancel={() => setPendingDelete(null)}
+        />
+      ) : null}
     </div>
   )
 }
@@ -317,7 +444,7 @@ function FilePreview({ file, text, onOpen }: { file: LibraryFile; text?: string;
 
   if (file.kind === 'image') {
     return (
-      <button type="button" className={`${frame} overflow-hidden`} onClick={onOpen}>
+      <button type="button" className={`${frame} overflow-hidden outline outline-1 outline-black/10`} onClick={onOpen}>
         <img src={`/api/v1/files/${file.id}/thumb`} alt={file.name} className="h-full w-full object-contain" />
       </button>
     )

@@ -23,12 +23,17 @@ import { TaskDetailPage } from '@/pages/TaskDetailPage'
 import { TasksPage } from '@/pages/TasksPage'
 import { TemplatesPage } from '@/pages/TemplatesPage'
 import { TrashPage } from '@/pages/TrashPage'
+import { LoadingState } from '@/components/LoadingState'
 
 function ProtectedApp() {
   const { user, loading } = useAuth()
 
   if (loading) {
-    return <div className="flex min-h-screen items-center justify-center text-sm text-muted">Loading RigIT…</div>
+    return (
+      <div className="flex min-h-dvh items-center justify-center">
+        <LoadingState label="Loading RigIT…" />
+      </div>
+    )
   }
 
   if (!user) {
@@ -41,7 +46,11 @@ function ProtectedApp() {
 function LoginRoute() {
   const { loading } = useAuth()
   if (loading) {
-    return <div className="flex min-h-screen items-center justify-center text-sm text-muted">Loading RigIT…</div>
+    return (
+      <div className="flex min-h-dvh items-center justify-center">
+        <LoadingState label="Loading RigIT…" />
+      </div>
+    )
   }
   return <LoginPage />
 }

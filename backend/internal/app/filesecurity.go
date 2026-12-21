@@ -14,11 +14,11 @@ import (
 )
 
 const (
-	maxUploadBytes     = 100 << 20
-	multipartOverhead  = 1 << 20
-	maxRequestBytes    = maxUploadBytes + multipartOverhead
-	defaultQuotaBytes  = 5 << 30
-	eicarSignature     = `X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*`
+	maxUploadBytes    = 100 << 20
+	multipartOverhead = 1 << 20
+	maxRequestBytes   = maxUploadBytes + multipartOverhead
+	defaultQuotaBytes = 5 << 30
+	eicarSignature    = `X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*`
 )
 
 var blockedExt = map[string]struct{}{
@@ -106,17 +106,31 @@ func detectMIME(data []byte) string {
 	return detected
 }
 
+func isSafeBinaryMIME(mime string) bool {
+	switch mime {
+	case "image/png", "image/jpeg", "image/gif", "image/webp",
+		"application/pdf", "application/zip", "application/gzip",
+		"video/mp4", "video/webm", "audio/mpeg", "audio/wav", "audio/ogg":
+		return true
+	default:
+		return false
+	}
+}
+
 func looksLikeHTML(data []byte) bool {
-	sample := strings.ToLower(strings.TrimSpace(string(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))))
+	sample := textSample(data, 4096)
 	return strings.HasPrefix(sample, "<!doctype html") || strings.HasPrefix(sample, "<html") || strings.Contains(sample, "<script")
 }
 
 func looksLikeSVG(data []byte) bool {
-	sample := strings.ToLower(string(data))
-	if len(sample) > 2048 {
-		sample = sample[:2048]
+	return strings.Contains(textSample(data, 2048), "<svg")
+}
+
+func textSample(data []byte, limit int) string {
+	if len(data) > limit {
+		data = data[:limit]
 	}
-	return strings.Contains(sample, "<svg")
+	return strings.ToLower(strings.TrimSpace(string(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))))
 }
 
 func isExecutable(data []byte) bool {
@@ -144,7 +158,7 @@ func inspectUpload(filename string, data []byte) (string, string, error) {
 		return "", "", fmt.Errorf("executable files are not allowed")
 	}
 	mime := detectMIME(data)
-	if strings.HasPrefix(mime, "text/html") || looksLikeHTML(data) || looksLikeSVG(data) || strings.Contains(mime, "javascript") {
+	if !isSafeBinaryMIME(mime) && (strings.HasPrefix(mime, "text/html") || looksLikeHTML(data) || looksLikeSVG(data) || strings.Contains(mime, "javascript")) {
 		return "", "", fmt.Errorf("scriptable files are not allowed")
 	}
 	if expected, ok := extensionMIME[ext]; ok && mime != expected && !(ext == "jpg" && mime == "image/jpeg") {

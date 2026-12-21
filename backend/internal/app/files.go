@@ -27,7 +27,6 @@ import (
 	_ "golang.org/x/image/webp"
 )
 
-
 type fileView struct {
 	ID           string    `json:"id"`
 	FolderID     *string   `json:"folder_id"`
@@ -201,7 +200,21 @@ func (h *Handler) DeleteFolder(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	_, err := h.pool.Exec(r.Context(), `UPDATE folders SET deleted_at = NOW() WHERE id = $1 AND user_id = $2`, id, user.ID)
+	var parentID pgtype.UUID
+	err := h.pool.QueryRow(r.Context(), `SELECT parent_id FROM folders WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`, id, user.ID).Scan(&parentID)
+	if err != nil {
+		notFoundOrError(w, err, "Folder not found", "Could not delete folder")
+		return
+	}
+	if _, err := h.pool.Exec(r.Context(), `UPDATE files SET folder_id = $3, updated_at = NOW() WHERE folder_id = $1 AND user_id = $2`, id, user.ID, parentID); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not delete folder")
+		return
+	}
+	if _, err := h.pool.Exec(r.Context(), `UPDATE folders SET parent_id = $3, updated_at = NOW() WHERE parent_id = $1 AND user_id = $2 AND deleted_at IS NULL`, id, user.ID, parentID); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not delete folder")
+		return
+	}
+	_, err = h.pool.Exec(r.Context(), `UPDATE folders SET deleted_at = NOW() WHERE id = $1 AND user_id = $2`, id, user.ID)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not delete folder")
 		return
@@ -223,6 +236,7 @@ func (h *Handler) ListFiles(w http.ResponseWriter, r *http.Request) {
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	recent := r.URL.Query().Get("recent") == "true"
 	deleted := r.URL.Query().Get("deleted") == "true"
+	rootOnly := r.URL.Query().Get("root") == "true" && !folderID.Valid
 
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT id, folder_id, project_id, name, original_name, extension, mime_type, size_bytes,
@@ -231,10 +245,11 @@ func (h *Handler) ListFiles(w http.ResponseWriter, r *http.Request) {
 		WHERE user_id = $1
 		  AND (($2 AND deleted_at IS NOT NULL) OR (NOT $2 AND deleted_at IS NULL))
 		  AND ($3::uuid IS NULL OR folder_id = $3)
+		  AND (NOT $6 OR folder_id IS NULL)
 		  AND ($4 = '' OR name ILIKE '%' || $4 || '%' OR coalesce(description, '') ILIKE '%' || $4 || '%' OR coalesce(extracted_text, '') ILIKE '%' || $4 || '%')
 		ORDER BY is_pinned DESC, created_at DESC
 		LIMIT CASE WHEN $5 THEN 12 ELSE 200 END`,
-		user.ID, deleted, nullableUUID(folderID), query, recent)
+		user.ID, deleted, nullableUUID(folderID), query, recent, rootOnly)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not list files")
 		return

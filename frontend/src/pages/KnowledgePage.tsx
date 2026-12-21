@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { LoadingState } from '@/components/LoadingState'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 
 const types = ['all', 'note', 'inspiration', 'bookmark', 'quote', 'person', 'book', 'paper', 'website', 'video', 'article', 'product', 'technology', 'idea'] as const
 
@@ -15,10 +17,14 @@ export function KnowledgePage() {
   const [folders, setFolders] = useState<Folder[]>([])
   const [folderName, setFolderName] = useState('')
   const [hasMore, setHasMore] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [pendingDelete, setPendingDelete] = useState<KnowledgeItem | null>(null)
   const folderId = params.get('folder_id') ?? ''
   const pageSize = 40
 
   async function load(offset = 0) {
+    if (offset === 0) setLoading(true)
+    try {
     const [nextItems, nextFolders] = await Promise.all([
       api.listKnowledge({
         type: type === 'all' ? undefined : type,
@@ -32,6 +38,9 @@ export function KnowledgePage() {
     setItems((current) => (offset === 0 ? nextItems : [...current, ...nextItems]))
     setHasMore(nextItems.length === pageSize)
     if (offset === 0) setFolders(nextFolders)
+    } finally {
+      if (offset === 0) setLoading(false)
+    }
   }
 
   useEffect(() => {
@@ -83,6 +92,8 @@ export function KnowledgePage() {
           Add folder
         </Button>
       </form>
+      {loading ? <LoadingState label="Loading notes…" /> : null}
+      {!loading && items.length === 0 ? <p className="text-muted">No notes yet. Write one to keep it here.</p> : null}
       <div className="grid gap-3">
         {items.map((item) => (
           <Card key={item.id}>
@@ -99,13 +110,31 @@ export function KnowledgePage() {
                   </a>
                 ) : null}
               </div>
-              <Button size="sm" variant="ghost" onClick={() => void api.archiveKnowledge(item.id).then(() => load(0))}>
-                Archive
-              </Button>
+              <div className="flex gap-2">
+                <Button size="sm" variant="ghost" onClick={() => void api.archiveKnowledge(item.id).then(() => load(0))}>
+                  Archive
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setPendingDelete(item)}>
+                  Delete
+                </Button>
+              </div>
             </div>
           </Card>
         ))}
       </div>
+      {pendingDelete ? (
+        <ConfirmDialog
+          title={`Delete ${pendingDelete.title}?`}
+          body="The note will move to Archive. You can restore it or delete it forever from there."
+          onConfirm={() =>
+            void api.archiveKnowledge(pendingDelete.id).then(() => {
+              setPendingDelete(null)
+              return load(0)
+            })
+          }
+          onCancel={() => setPendingDelete(null)}
+        />
+      ) : null}
       {hasMore ? (
         <Button variant="outline" onClick={() => void load(items.length)}>
           Load more

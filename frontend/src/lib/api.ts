@@ -427,7 +427,8 @@ export const api = {
   fileText: (id: string) => request<{ name: string; extension: string; content: string | null }>(`/api/v1/files/${id}/text`),
   linkFile: (id: string, body: Record<string, unknown>) =>
     request<{ ok: boolean }>(`/api/v1/files/${id}/links`, { method: 'POST', body: JSON.stringify(body) }),
-  uploadFiles: (files: File[], extra: Record<string, string> = {}) => uploadFiles(files, extra),
+  uploadFiles: (files: File[], extra: Record<string, string> = {}, onProgress?: (percent: number) => void) =>
+    uploadFiles(files, extra, onProgress),
   knowledgeVersions: (id: string) => request<KnowledgeVersion[]>(`/api/v1/knowledge/${id}/versions`),
   restoreKnowledgeVersion: (id: string, versionId: string) =>
     request<KnowledgeItem>(`/api/v1/knowledge/${id}/versions/restore`, {
@@ -481,20 +482,58 @@ export const api = {
   importWorkspace: (file: File) => importWorkspace(file),
 }
 
-export async function uploadFiles(files: File[], extra: Record<string, string> = {}) {
+export async function uploadFiles(files: File[], extra: Record<string, string> = {}, onProgress?: (percent: number) => void) {
   if (!csrfToken) await ensureCsrf()
   const body = new FormData()
   for (const file of files) body.append('files', file)
   for (const [key, value] of Object.entries(extra)) {
     if (value) body.append(key, value)
   }
-  const response = await fetch('/api/v1/files', {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'X-CSRF-Token': csrfToken },
-    body,
-  })
-  return parseEnvelope<LibraryFile[]>(response)
+
+  const send = () =>
+    new Promise<LibraryFile[]>((resolve, reject) => {
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', '/api/v1/files')
+      xhr.withCredentials = true
+      xhr.setRequestHeader('X-CSRF-Token', csrfToken)
+      xhr.upload.onprogress = (event) => {
+        if (!onProgress) return
+        if (event.lengthComputable && event.total > 0) {
+          onProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)))
+        } else {
+          onProgress(15)
+        }
+      }
+      xhr.onload = () => {
+        try {
+          const payload = JSON.parse(xhr.responseText) as Envelope<LibraryFile[]>
+          if (xhr.status === 403) {
+            reject(Object.assign(new Error(payload.error?.message ?? 'Request failed'), { status: 403 }))
+            return
+          }
+          if (xhr.status < 200 || xhr.status >= 300 || payload.error) {
+            reject(new Error(payload.error?.message ?? 'Request failed'))
+            return
+          }
+          onProgress?.(100)
+          resolve(payload.data as LibraryFile[])
+        } catch (err) {
+          reject(err instanceof Error ? err : new Error('Could not upload files'))
+        }
+      }
+      xhr.onerror = () => reject(new Error('Could not upload files'))
+      xhr.send(body)
+    })
+
+  try {
+    return await send()
+  } catch (err) {
+    if (err instanceof Error && 'status' in err && (err as { status?: number }).status === 403) {
+      await ensureCsrf()
+      return send()
+    }
+    throw err
+  }
 }
 
 async function importWorkspace(file: File) {

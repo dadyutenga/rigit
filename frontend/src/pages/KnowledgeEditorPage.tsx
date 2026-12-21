@@ -8,6 +8,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { MarkdownView } from '@/components/MarkdownView'
 import { TagPicker } from '@/components/TagPicker'
 import { Label } from '@/components/ui/label'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { LoadingState } from '@/components/LoadingState'
 
 const types: KnowledgeType[] = ['note', 'inspiration', 'bookmark', 'quote', 'person', 'book', 'paper', 'website', 'video', 'article', 'product', 'technology', 'idea']
 
@@ -25,10 +27,13 @@ export function KnowledgeEditorPage() {
   const [versions, setVersions] = useState<KnowledgeVersion[]>([])
   const [links, setLinks] = useState<{ outgoing: LinkedNote[]; backlinks: LinkedNote[]; related: LinkedNote[] }>({ outgoing: [], backlinks: [], related: [] })
   const [status, setStatus] = useState('')
+  const [loading, setLoading] = useState(!isNew)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const saveTimer = useRef<number | null>(null)
   const draftKey = `rigit-draft-${id ?? 'new'}`
 
   useEffect(() => {
+    setLoading(!isNew)
     void Promise.all([api.listProjects(), api.listTags(), api.listFolders('notes'), api.listFiles()]).then(([nextProjects, nextTags, nextFolders, nextFiles]) => {
       setProjects(nextProjects)
       setTags(nextTags)
@@ -41,7 +46,8 @@ export function KnowledgeEditorPage() {
         setItem(draft ? { ...next, content: draft } : next)
         setTagIds(next.tags.map((tag) => tag.id))
         if (draft) setStatus('Recovered an unsaved draft')
-      })
+        setLoading(false)
+      }).catch(() => setLoading(false))
       void api.knowledgeVersions(id).then(setVersions)
       void api.knowledgeLinks(id).then(setLinks)
     } else {
@@ -116,6 +122,8 @@ export function KnowledgeEditorPage() {
 
   const words = (item.content ?? '').trim() ? (item.content ?? '').trim().split(/\s+/).length : 0
 
+  if (loading) return <LoadingState label="Loading note…" />
+
   return (
     <div className="space-y-4">
       <Link to="/knowledge" className="text-sm text-muted">
@@ -189,9 +197,14 @@ export function KnowledgeEditorPage() {
           <div className="flex gap-2">
             <Button type="submit">Save</Button>
             {!isNew && id ? (
-              <Button type="button" variant="outline" onClick={() => void api.archiveKnowledge(id).then(() => navigate('/knowledge'))}>
-                Archive
-              </Button>
+              <>
+                <Button type="button" variant="outline" onClick={() => void api.archiveKnowledge(id).then(() => navigate('/knowledge'))}>
+                  Archive
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setConfirmDelete(true)}>
+                  Delete
+                </Button>
+              </>
             ) : null}
           </div>
         </form>
@@ -247,6 +260,14 @@ export function KnowledgeEditorPage() {
             </ul>
           </Card>
         </div>
+      ) : null}
+      {confirmDelete && id ? (
+        <ConfirmDialog
+          title={`Delete ${item.title || 'this note'}?`}
+          body="The note will move to Archive. You can restore it or delete it forever from there."
+          onConfirm={() => void api.archiveKnowledge(id).then(() => navigate('/knowledge'))}
+          onCancel={() => setConfirmDelete(false)}
+        />
       ) : null}
     </div>
   )

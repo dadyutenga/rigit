@@ -6,6 +6,12 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --duration-fast: 160ms;
+  --duration-ui: 200ms;
+}
+
 @theme {
   --font-sans: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Source Serif 4", ui-serif, Georgia, serif;
@@ -151,7 +157,8 @@ body {
   font-size: 1rem;
   font-weight: 400;
   line-height: 1.5;
-  background: var(--color-background);
+  background-color: var(--color-background);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.07'/%3E%3C/svg%3E");
   color: var(--color-foreground);
 }
 
@@ -310,9 +317,91 @@ code {
   box-shadow: none;
 }
 
+.loading-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.loading-spinner {
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 1.5px solid var(--color-border);
+  border-top-color: var(--color-foreground);
+  border-radius: 999px;
+  animation: spin 700ms linear infinite;
+}
+
+.upload-progress {
+  height: 0.35rem;
+  overflow: hidden;
+  background: var(--color-sunken);
+}
+
+.upload-progress > span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background: var(--color-foreground);
+  transition: transform var(--duration-ui) var(--ease-out);
+}
+
+.dialog-backdrop {
+  animation: fade-in var(--duration-ui) var(--ease-out);
+}
+
+.dialog-panel {
+  animation: rise-in var(--duration-ui) var(--ease-out);
+}
+
+.folder-tile,
+.file-tile {
+  transition: transform var(--duration-fast) var(--ease-out), opacity var(--duration-fast) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .folder-tile:hover,
+  .file-tile:hover {
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     scroll-behavior: auto;
     transition: none !important;
+  }
+
+  .loading-spinner,
+  .dialog-backdrop,
+  .dialog-panel {
+    animation: none;
+  }
+
+  .folder-tile:hover,
+  .file-tile:hover {
+    transform: none;
   }
 }

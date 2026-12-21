@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { api, type DashboardData, type RecommendationData } from '@/lib/api'
 import { todayISO, formatDate } from '@/lib/dates'
 import { Button } from '@/components/ui/button'
+import { LoadingState } from '@/components/LoadingState'
 
 export function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null)
@@ -50,7 +51,7 @@ export function DashboardPage() {
   }
 
   if (error && !data) return <p className="text-danger">{error}</p>
-  if (!data) return <p className="text-muted">Opening today…</p>
+  if (!data) return <LoadingState label="Opening today…" />
 
   return (
     <div className="max-w-3xl">
