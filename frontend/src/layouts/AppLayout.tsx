@@ -41,7 +41,7 @@ const mobileLinks = [
 function navClass(isActive: boolean) {
   return cn(
     'block rounded-md px-2 py-1 text-sm text-muted hover:bg-neutral hover:text-foreground',
-    isActive && 'bg-selected font-semibold text-accent',
+    isActive && 'bg-selected font-semibold text-accent-text',
   )
 }
 
@@ -82,7 +82,7 @@ export function AppLayout({ landing = 'today' }: { landing?: 'today' | 'dashboar
   return (
     <FullPageView className="md:grid md:grid-cols-[240px_1fr]">
       <aside className="sticky top-0 hidden h-screen flex-col overflow-hidden border-r border-border bg-card px-4 py-5 md:flex">
-        <p className="px-2 text-lg font-semibold tracking-tight text-accent">RigIT</p>
+        <p className="px-2 text-lg font-semibold tracking-tight text-accent-text">RigIT</p>
         <p className="mt-1 max-w-[200px] truncate px-2 text-xs text-muted">{user?.email}</p>
 
         <form className="mt-4 px-1" onSubmit={onSearch}>
@@ -133,10 +133,10 @@ export function AppLayout({ landing = 'today' }: { landing?: 'today' | 'dashboar
                 <div key={reminder.id} className="mt-2">
                   <p>{reminder.title}</p>
                   <div className="mt-1 flex gap-2">
-                    <button type="button" className="text-accent" onClick={() => void api.updateReminder(reminder.id, { snooze_minutes: 30 }).then(() => api.listReminders(true).then(setReminders))}>
+                    <button type="button" className="text-accent-text" onClick={() => void api.updateReminder(reminder.id, { snooze_minutes: 30 }).then(() => api.listReminders(true).then(setReminders))}>
                       Snooze
                     </button>
-                    <button type="button" className="text-accent" onClick={() => void api.updateReminder(reminder.id, { is_done: true }).then(() => api.listReminders(true).then(setReminders))}>
+                    <button type="button" className="text-accent-text" onClick={() => void api.updateReminder(reminder.id, { is_done: true }).then(() => api.listReminders(true).then(setReminders))}>
                       Dismiss
                     </button>
                   </div>
@@ -158,8 +158,8 @@ export function AppLayout({ landing = 'today' }: { landing?: 'today' | 'dashboar
 
       <div className="flex min-h-screen flex-col">
         <OfflineBanner />
-        <header className="flex items-center gap-3 border-b border-border bg-card px-4 py-3 md:hidden">
-          <p className="font-semibold text-accent">RigIT</p>
+        <header className="flex flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-3 md:hidden">
+          <p className="font-semibold text-accent-text">RigIT</p>
           <form className="flex flex-1" onSubmit={onSearch}>
             <input
               value={query}
@@ -169,8 +169,11 @@ export function AppLayout({ landing = 'today' }: { landing?: 'today' | 'dashboar
               className="h-9 w-full rounded-md border border-[color:var(--color-input-border)] bg-background px-3 text-sm outline-none"
             />
           </form>
-          <button type="button" className="shrink-0 text-sm font-medium text-accent" onClick={() => setCaptureOpen(true)}>
+          <button type="button" className="shrink-0 text-sm font-medium text-accent-text" onClick={() => setCaptureOpen(true)}>
             Write
+          </button>
+          <button type="button" className="shrink-0 text-sm text-muted" onClick={() => setPaletteOpen(true)}>
+            Jump
           </button>
           <button type="button" className="shrink-0 text-sm text-muted" onClick={() => void logout()}>
             Log out
@@ -185,7 +188,7 @@ export function AppLayout({ landing = 'today' }: { landing?: 'today' | 'dashboar
               key={link.to}
               to={link.to}
               end={link.to === '/today'}
-              className={({ isActive }) => cn('px-2 py-3 text-center text-sm text-muted', isActive && 'font-semibold text-accent')}
+              className={({ isActive }) => cn('px-2 py-3 text-center text-sm text-muted', isActive && 'font-semibold text-accent-text')}
             >
               {link.label}
             </NavLink>

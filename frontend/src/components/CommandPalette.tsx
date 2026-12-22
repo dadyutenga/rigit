@@ -131,7 +131,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             <li key={row.key}>
               <button
                 type="button"
-                className={`flex w-full items-center justify-between rounded-md px-2 py-2 text-left text-sm ${index === active ? 'bg-selected text-accent' : ''}`}
+                className={`flex w-full items-center justify-between rounded-md px-2 py-2 text-left text-sm ${index === active ? 'bg-selected text-accent-text' : ''}`}
                 onMouseEnter={() => setActive(index)}
                 onClick={() => choose(index)}
               >

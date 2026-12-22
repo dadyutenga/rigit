@@ -10,7 +10,7 @@ const buttonVariants = cva(
         default: 'bg-accent text-accent-foreground hover:opacity-90',
         outline: 'border border-border bg-card text-foreground shadow-none hover:bg-neutral',
         ghost: 'bg-transparent text-muted shadow-none hover:bg-neutral hover:text-foreground',
-        selected: 'bg-selected text-accent shadow-none',
+        selected: 'bg-selected text-accent-text shadow-none',
         danger: 'bg-danger text-white hover:opacity-90',
       },
       size: {

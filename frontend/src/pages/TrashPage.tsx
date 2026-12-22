@@ -22,7 +22,7 @@ export function TrashPage() {
         <h1>Trash</h1>
         <p className="mt-1 text-sm">Restore deleted files, or open the archive for tasks, notes, and projects.</p>
       </div>
-      <Link to="/archive" className="text-sm text-accent">
+      <Link to="/archive" className="text-sm text-accent-text">
         Open archive
       </Link>
       <div className="space-y-3">

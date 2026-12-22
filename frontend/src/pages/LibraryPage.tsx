@@ -202,7 +202,7 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
       {error ? <p className="text-sm text-danger">{error}</p> : null}
 
       <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Folder path">
-        <button type="button" className={!folderId ? 'font-medium text-accent' : 'text-muted hover:text-foreground'} onClick={() => setFolderId('')}>
+        <button type="button" className={!folderId ? 'font-medium text-accent-text' : 'text-muted hover:text-foreground'} onClick={() => setFolderId('')}>
           All files
         </button>
         {crumbs.map((folder) => (
@@ -210,7 +210,7 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
             <span className="text-muted">/</span>
             <button
               type="button"
-              className={folder.id === folderId ? 'font-medium text-accent' : 'text-muted hover:text-foreground'}
+              className={folder.id === folderId ? 'font-medium text-accent-text' : 'text-muted hover:text-foreground'}
               onClick={() => setFolderId(folder.id)}
             >
               {folder.name}
@@ -230,7 +230,7 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
               .map((folder) => (
                 <li key={folder.id} className="space-y-1">
                   <div className="flex items-center justify-between gap-2">
-                    <button type="button" className={folderId === folder.id ? 'font-medium' : 'text-accent'} onClick={() => setFolderId(folder.id)}>
+                    <button type="button" className={folderId === folder.id ? 'font-medium' : 'text-accent-text'} onClick={() => setFolderId(folder.id)}>
                       {folder.name}
                     </button>
                     <button type="button" className="text-xs text-muted" onClick={() => setPendingDelete({ kind: 'folder', id: folder.id, name: folder.name })}>
@@ -242,7 +242,7 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
                       .filter((child) => child.parent_id === folder.id)
                       .map((child) => (
                         <li key={child.id} className="flex items-center justify-between gap-2">
-                          <button type="button" className={folderId === child.id ? 'font-medium' : 'text-accent'} onClick={() => setFolderId(child.id)}>
+                          <button type="button" className={folderId === child.id ? 'font-medium' : 'text-accent-text'} onClick={() => setFolderId(child.id)}>
                             {child.name}
                           </button>
                           <button type="button" className="text-xs text-muted" onClick={() => setPendingDelete({ kind: 'folder', id: child.id, name: child.name })}>
@@ -296,7 +296,7 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
             {files.map((file) => (
               <article key={file.id} className="file-tile min-w-0">
                 <FilePreview file={file} text={snippets[file.id]} onOpen={() => void openFile(file)} />
-                <button type="button" className="mt-3 block max-w-full truncate text-left font-medium text-accent" onClick={() => void openFile(file)}>
+                <button type="button" className="mt-3 block max-w-full truncate text-left font-medium text-accent-text" onClick={() => void openFile(file)}>
                   {file.name}
                 </button>
                 <p className="mt-1 text-xs text-muted">

@@ -72,6 +72,7 @@ export function TasksPage() {
   return (
     <OverviewPage title="Tasks" description="Work you still need to finish.">
       <Tabs
+        panelId="tasks-panel"
         value={view}
         onChange={(item) => setParams(item === 'all' ? {} : { view: item })}
         tabs={[
@@ -124,6 +125,7 @@ export function TasksPage() {
       </Card>
 
       {error ? <p className="text-sm text-danger">{error}</p> : null}
+      <div role="tabpanel" id="tasks-panel" aria-labelledby={`tasks-panel-tab-${view}`} className="space-y-6">
       {view === 'board' ? (
         <div className="grid gap-8 md:grid-cols-3">
           {(['todo', 'in_progress', 'done'] as Task['status'][]).map((status) => (
@@ -181,6 +183,7 @@ export function TasksPage() {
         ))}
       </div>
       )}
+      </div>
     </OverviewPage>
   )
 }

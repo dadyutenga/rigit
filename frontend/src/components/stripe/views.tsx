@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react'
+import { useRef, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -29,7 +29,7 @@ export function SignInView({
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
       <div className="w-full max-w-md rounded-xl border border-border bg-card p-8 shadow-sm">
-        <p className="text-sm font-semibold text-accent">RigIT</p>
+        <p className="text-sm font-semibold text-accent-text">RigIT</p>
         <h1 className="mt-3">{title}</h1>
         <p className="mt-2 text-sm text-muted">{description}</p>
         <div className="signin-view mt-6">{children}</div>
@@ -149,26 +149,62 @@ export function Tabs({
   tabs,
   value,
   onChange,
+  panelId,
 }: {
   tabs: { id: string; label: string }[]
   value: string
   onChange: (id: string) => void
+  panelId: string
 }) {
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
+
+  function move(from: number, delta: number) {
+    const next = (from + delta + tabs.length) % tabs.length
+    onChange(tabs[next].id)
+    tabRefs.current[next]?.focus()
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      event.preventDefault()
+      move(index, 1)
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      move(index, -1)
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      onChange(tabs[0].id)
+      tabRefs.current[0]?.focus()
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      const last = tabs.length - 1
+      onChange(tabs[last].id)
+      tabRefs.current[last]?.focus()
+    }
+  }
+
   return (
     <div className="flex flex-wrap gap-1 border-b border-border" role="tablist">
-      {tabs.map((tab) => {
+      {tabs.map((tab, index) => {
         const selected = tab.id === value
         return (
           <button
             key={tab.id}
+            ref={(node) => {
+              tabRefs.current[index] = node
+            }}
+            id={`${panelId}-tab-${tab.id}`}
             type="button"
             role="tab"
             aria-selected={selected}
+            aria-controls={panelId}
+            tabIndex={selected ? 0 : -1}
             className={cn(
               '-mb-px border-b-2 px-3 py-2 text-sm',
-              selected ? 'border-accent font-semibold text-accent' : 'border-transparent text-muted hover:text-foreground',
+              selected ? 'border-accent font-semibold text-accent-text' : 'border-transparent text-muted hover:text-foreground',
             )}
             onClick={() => onChange(tab.id)}
+            onKeyDown={(event) => onKeyDown(event, index)}
           >
             {tab.label}
           </button>

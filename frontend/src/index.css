@@ -23,6 +23,7 @@
   --color-subtlest: #8792a2;
   --color-border: #e3e8ee;
   --color-accent: #635bff;
+  --color-accent-text: #4b45c6;
   --color-accent-foreground: #ffffff;
   --color-danger: #df1b41;
   --color-success: #09825d;
@@ -47,7 +48,8 @@
   --color-muted: #adbdcc;
   --color-subtlest: #8da2b5;
   --color-border: #1e3a5f;
-  --color-accent: #7a73ff;
+  --color-accent: #5851d6;
+  --color-accent-text: #c9c6ff;
   --color-accent-foreground: #ffffff;
   --color-danger: #ff6b81;
   --color-success: #3dd68c;
@@ -56,7 +58,7 @@
   --color-selected: #1b3358;
   --color-selected-hovered: #24406a;
   --color-input-border: #2c4a6e;
-  --color-focus: #7a73ff;
+  --color-focus: #c9c6ff;
   --color-neutral: #143454;
   --color-neutral-hovered: #1e3a5f;
 }
@@ -130,7 +132,7 @@ select {
 .prose-rigit a,
 .signin-view a,
 main a:not(:has(button)):not([class*="inline-flex"]) {
-  color: var(--color-accent);
+  color: var(--color-accent-text);
   text-decoration: none;
 }
 
@@ -167,22 +169,22 @@ code {
   font-size: 0.75rem;
   font-weight: 600;
   line-height: 1rem;
-  color: var(--color-muted);
+  color: #4f566b;
 }
 
 .lozenge-success {
   background: #e3f8ee;
-  color: var(--color-success);
+  color: #0b6b4d;
 }
 
 .lozenge-warning {
   background: #fff4d6;
-  color: var(--color-warning);
+  color: #7a5200;
 }
 
 .lozenge-danger {
   background: #fde8ec;
-  color: var(--color-danger);
+  color: #b31234;
 }
 
 .banner-caution {
@@ -194,13 +196,31 @@ code {
 .banner-critical {
   border-color: #f3c1cb;
   background: #fde8ec;
+  color: #b31234;
+}
+
+[data-theme='dark'] .lozenge {
+  color: var(--color-muted);
+}
+
+[data-theme='dark'] .lozenge-success {
+  background: var(--color-neutral);
+  color: var(--color-success);
+}
+
+[data-theme='dark'] .lozenge-warning {
+  background: var(--color-neutral);
+  color: var(--color-warning);
+}
+
+[data-theme='dark'] .lozenge-danger {
+  background: var(--color-neutral);
   color: var(--color-danger);
 }
 
-[data-theme='dark'] .lozenge-success,
-[data-theme='dark'] .lozenge-warning,
-[data-theme='dark'] .lozenge-danger {
-  background: var(--color-neutral);
+[data-theme='dark'] .lozenge-information {
+  background: var(--color-selected);
+  color: var(--color-accent-text);
 }
 
 [data-theme='dark'] .banner-caution {
@@ -220,7 +240,7 @@ input[type='radio'] {
 
 .lozenge-information {
   background: var(--color-selected);
-  color: var(--color-accent);
+  color: var(--color-accent-text);
 }
 
 .tag {
@@ -239,7 +259,7 @@ input[type='radio'] {
 .tag-selected {
   border-color: var(--color-accent);
   background: var(--color-selected);
-  color: var(--color-accent);
+  color: var(--color-accent-text);
 }
 
 .write-line {
