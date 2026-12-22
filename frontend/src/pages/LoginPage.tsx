@@ -11,11 +11,12 @@ export function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [setupToken, setSetupToken] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
 
   if (user) {
-    return <Navigate to="/" replace />
+    return <Navigate to="/today" replace />
   }
 
   async function onSubmit(event: FormEvent) {
@@ -28,7 +29,7 @@ export function LoginPage() {
     setPending(true)
     try {
       if (needsSetup) {
-        await setup(email, password)
+        await setup(email, password, setupToken)
       } else {
         await login(email, password)
       }
@@ -72,6 +73,19 @@ export function LoginPage() {
             minLength={needsSetup ? 10 : 1}
             required
           />
+          {needsSetup ? (
+            <div className="space-y-1">
+              <Label htmlFor="setup-token">Setup token</Label>
+              <Input
+                id="setup-token"
+                value={setupToken}
+                onChange={(event) => setSetupToken(event.target.value)}
+                autoComplete="off"
+                required
+              />
+              <p className="text-xs text-muted">Use the setup token printed in the server log, or the SETUP_TOKEN value.</p>
+            </div>
+          ) : null}
           {needsSetup ? (
             <PasswordField
               id="confirm"

@@ -25,6 +25,8 @@ type ApiToken struct {
 	TokenHash  string             `json:"token_hash"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	LastUsedAt pgtype.Timestamptz `json:"last_used_at"`
+	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
+	Scopes     []string           `json:"scopes"`
 }
 
 type File struct {
@@ -90,6 +92,12 @@ type GoalMilestone struct {
 	Title    string      `json:"title"`
 	IsDone   bool        `json:"is_done"`
 	Position int32       `json:"position"`
+}
+
+type InstanceSetup struct {
+	ID        int16              `json:"id"`
+	TokenHash string             `json:"token_hash"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
 type JournalEntry struct {
@@ -174,13 +182,19 @@ type ReadingItem struct {
 }
 
 type Reminder struct {
-	ID        pgtype.UUID        `json:"id"`
-	UserID    pgtype.UUID        `json:"user_id"`
-	TaskID    pgtype.UUID        `json:"task_id"`
-	Title     string             `json:"title"`
-	RemindAt  pgtype.Timestamptz `json:"remind_at"`
-	IsDone    bool               `json:"is_done"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	ID               pgtype.UUID        `json:"id"`
+	UserID           pgtype.UUID        `json:"user_id"`
+	TaskID           pgtype.UUID        `json:"task_id"`
+	Title            string             `json:"title"`
+	RemindAt         pgtype.Timestamptz `json:"remind_at"`
+	IsDone           bool               `json:"is_done"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	NotifiedAt       pgtype.Timestamptz `json:"notified_at"`
+	NotifyVia        string             `json:"notify_via"`
+	SnoozedUntil     pgtype.Timestamptz `json:"snoozed_until"`
+	DeliveryError    *string            `json:"delivery_error"`
+	DeliveryAttempts int32              `json:"delivery_attempts"`
+	NextAttemptAt    pgtype.Timestamptz `json:"next_attempt_at"`
 }
 
 type Tag struct {
@@ -244,11 +258,18 @@ type Template struct {
 }
 
 type User struct {
-	ID           pgtype.UUID        `json:"id"`
-	Email        string             `json:"email"`
-	PasswordHash string             `json:"password_hash"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+	ID                    pgtype.UUID        `json:"id"`
+	Email                 string             `json:"email"`
+	PasswordHash          string             `json:"password_hash"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	Timezone              string             `json:"timezone"`
+	DailyDigestEnabled    bool               `json:"daily_digest_enabled"`
+	DailyDigestTime       string             `json:"daily_digest_time"`
+	ReminderEmailsEnabled bool               `json:"reminder_emails_enabled"`
+	LastDigestSentDate    pgtype.Date        `json:"last_digest_sent_date"`
+	CalendarFeedTokenHash *string            `json:"calendar_feed_token_hash"`
+	LandingPage           string             `json:"landing_page"`
 }
 
 type UserSession struct {

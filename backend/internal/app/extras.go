@@ -1,15 +1,17 @@
 package app
 
 import (
+	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
-	"github.com/dadi/rigit/internal/database/sqlcdb"
-	"github.com/dadi/rigit/internal/httpx"
-	"github.com/dadi/rigit/internal/ids"
+	"github.com/dadyutenga/rigit/internal/database/sqlcdb"
+	"github.com/dadyutenga/rigit/internal/httpx"
+	"github.com/dadyutenga/rigit/internal/ids"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -286,7 +288,16 @@ func (h *Handler) applyTaskMeta(r *http.Request, userID, id pgtype.UUID, req tas
 	if req.ParentID == nil && req.DueAt == nil && req.Recurrence == nil && req.RecurrenceRule == nil {
 		return
 	}
-	parentID, _ := ids.Optional(req.ParentID)
+	parentID, err := ids.Optional(req.ParentID)
+	if err != nil {
+		return
+	}
+	if parentID.Valid {
+		var owned int
+		if err := h.pool.QueryRow(r.Context(), `SELECT 1 FROM tasks WHERE id = $1 AND user_id = $2`, parentID, userID).Scan(&owned); err != nil {
+			return
+		}
+	}
 	var dueAt any
 	if req.DueAt != nil && strings.TrimSpace(*req.DueAt) != "" {
 		parsed, err := time.Parse(time.RFC3339, *req.DueAt)
@@ -318,16 +329,34 @@ func (h *Handler) logTaskEvent(r *http.Request, userID, taskID pgtype.UUID, kind
 		VALUES ($1, $2, $3, $4)`, taskID, userID, kind, detail)
 }
 
+func parseCustomRule(rule string) (int, string, error) {
+	parts := strings.Split(strings.TrimSpace(rule), ":")
+	if len(parts) != 3 || parts[0] != "every" {
+		return 0, "", fmt.Errorf("invalid rule")
+	}
+	n, err := strconv.Atoi(parts[1])
+	if err != nil || n < 1 || n > 365 {
+		return 0, "", fmt.Errorf("invalid interval")
+	}
+	switch parts[2] {
+	case "days", "weeks", "months":
+		return n, parts[2], nil
+	default:
+		return 0, "", fmt.Errorf("invalid unit")
+	}
+}
+
 func (h *Handler) spawnRecurrence(r *http.Request, userID, taskID pgtype.UUID) {
 	var title string
 	var description *string
 	var projectID pgtype.UUID
 	var priority, recurrence string
+	var rule *string
 	var due pgtype.Date
 	err := h.pool.QueryRow(r.Context(), `
-		SELECT title, description, project_id, priority, recurrence, due_date
-		FROM tasks WHERE id = $1 AND user_id = $2`, taskID, userID).Scan(&title, &description, &projectID, &priority, &recurrence, &due)
-	if err != nil || recurrence == "none" || recurrence == "custom" {
+		SELECT title, description, project_id, priority, recurrence, recurrence_rule, due_date
+		FROM tasks WHERE id = $1 AND user_id = $2`, taskID, userID).Scan(&title, &description, &projectID, &priority, &recurrence, &rule, &due)
+	if err != nil || recurrence == "none" {
 		return
 	}
 	next := time.Now()
@@ -341,13 +370,41 @@ func (h *Handler) spawnRecurrence(r *http.Request, userID, taskID pgtype.UUID) {
 		next = next.AddDate(0, 0, 7)
 	case "monthly":
 		next = next.AddDate(0, 1, 0)
+	case "custom":
+		raw := ""
+		if rule != nil {
+			raw = *rule
+		}
+		n, unit, err := parseCustomRule(raw)
+		if err != nil {
+			return
+		}
+		switch unit {
+		case "days":
+			next = next.AddDate(0, 0, n)
+		case "weeks":
+			next = next.AddDate(0, 0, 7*n)
+		case "months":
+			next = next.AddDate(0, n, 0)
+		}
 	default:
 		return
 	}
+	var spawned pgtype.UUID
+	err = h.pool.QueryRow(r.Context(), `
+		INSERT INTO tasks (user_id, project_id, title, description, status, priority, due_date, recurrence, recurrence_rule)
+		VALUES ($1, $2, $3, $4, 'todo', $5, $6, $7, $8)
+		RETURNING id`,
+		userID, nullableUUID(projectID), title, description, priority, next, recurrence, rule).Scan(&spawned)
+	if err != nil {
+		return
+	}
 	_, _ = h.pool.Exec(r.Context(), `
-		INSERT INTO tasks (user_id, project_id, title, description, status, priority, due_date, recurrence)
-		VALUES ($1, $2, $3, $4, 'todo', $5, $6, $7)`,
-		userID, nullableUUID(projectID), title, description, priority, next, recurrence)
+		INSERT INTO task_tags (task_id, tag_id)
+		SELECT $1, tag_id FROM task_tags WHERE task_id = $2`, spawned, taskID)
+	_, _ = h.pool.Exec(r.Context(), `
+		INSERT INTO task_checklist_items (task_id, title, is_done, position)
+		SELECT $1, title, FALSE, position FROM task_checklist_items WHERE task_id = $2`, spawned, taskID)
 }
 
 func (h *Handler) ListChecklist(w http.ResponseWriter, r *http.Request) {
@@ -513,24 +570,28 @@ func (h *Handler) ListSubtasks(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rows, err := h.q.ListTasks(r.Context(), sqlcdb.ListTasksParams{UserID: user.ID})
+	if _, err := h.q.GetTask(r.Context(), sqlcdb.GetTaskParams{ID: id, UserID: user.ID}); err != nil {
+		notFoundOrError(w, err, "Task not found", "Could not load subtasks")
+		return
+	}
+	rows, err := h.q.ListSubtasks(r.Context(), sqlcdb.ListSubtasksParams{UserID: user.ID, ParentID: id})
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load subtasks")
 		return
 	}
-	mapped, err := h.mapTaskList(r, user.ID, taskItemsFromList(rows))
+	items := make([]taskListItem, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, taskListItem{
+			ID: row.ID, ProjectID: row.ProjectID, Title: row.Title, Description: row.Description, Status: row.Status, Priority: row.Priority,
+			DueDate: row.DueDate, CompletedAt: row.CompletedAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, ArchivedAt: row.ArchivedAt,
+		})
+	}
+	mapped, err := h.mapTaskList(r, user.ID, items)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not load subtasks")
 		return
 	}
-	out := []taskView{}
-	parent := ids.String(id)
-	for _, item := range mapped {
-		if item.ParentID != nil && *item.ParentID == parent {
-			out = append(out, item)
-		}
-	}
-	httpx.JSON(w, http.StatusOK, out)
+	httpx.JSON(w, http.StatusOK, mapped)
 }
 
 var _ = unicode.IsSpace

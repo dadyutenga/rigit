@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/dadi/rigit/internal/database/sqlcdb"
-	"github.com/dadi/rigit/internal/httpx"
-	"github.com/dadi/rigit/internal/ids"
+	"github.com/dadyutenga/rigit/internal/database/sqlcdb"
+	"github.com/dadyutenga/rigit/internal/httpx"
+	"github.com/dadyutenga/rigit/internal/ids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -251,6 +251,14 @@ func (h *Handler) UpdateKnowledge(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Type != nil && !validStatus(*req.Type, knowledgeTypes()...) {
 		httpx.Error(w, http.StatusBadRequest, "validation_error", "Type is invalid")
+		return
+	}
+	current, err := h.q.GetKnowledge(r.Context(), sqlcdb.GetKnowledgeParams{ID: id, UserID: user.ID})
+	if err != nil {
+		notFoundOrError(w, err, "Note not found", "Could not update note")
+		return
+	}
+	if !preconditionMatches(w, r, current.UpdatedAt) {
 		return
 	}
 	params := sqlcdb.UpdateKnowledgeParams{

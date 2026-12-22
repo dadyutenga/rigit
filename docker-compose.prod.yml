@@ -34,7 +34,9 @@ services:
       R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
       R2_REGION: ${R2_REGION:-auto}
       STORAGE_QUOTA_BYTES: ${STORAGE_QUOTA_BYTES:-5368709120}
-      CLAMD_ADDR: ${CLAMD_ADDR:-}
+      CLAMD_ADDR: ${CLAMD_ADDR:-clamav:3310}
+      CLAMAV_ENABLED: ${CLAMAV_ENABLED:-true}
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
       PUBLIC_URL: ${PUBLIC_URL:-}
       NJIWA_MAIL_URL: ${NJIWA_MAIL_URL:-}
       NJIWA_MAIL_API_KEY: ${NJIWA_MAIL_API_KEY:-}
@@ -47,8 +49,39 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      clamav:
+        condition: service_healthy
     ports:
       - "127.0.0.1:18088:8080"
+
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    volumes:
+      - clamav-data:/var/lib/clamav
+    healthcheck:
+      test: ["CMD-SHELL", "clamdscan --ping 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 30
+      start_period: 240s
+    mem_limit: 1536m
+
+  backup:
+    profiles: ["backup"]
+    image: docker:27-cli
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/workspace
+      - ./backups:/workspace/backups
+    working_dir: /workspace
+    environment:
+      COMPOSE_FILE: /workspace/docker-compose.prod.yml
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_DB: ${POSTGRES_DB}
+    entrypoint: ["sh", "-c", "while true; do ./deployments/backup.sh --prod; sleep 86400; done"]
 
   web:
     build: ./frontend
@@ -59,3 +92,4 @@ services:
 volumes:
   postgres-data:
   files-data:
+  clamav-data:

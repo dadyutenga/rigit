@@ -29,6 +29,9 @@ export function SearchPage() {
     if (hit.kind === 'task') return `/tasks/${hit.id}`
     if (hit.kind === 'project') return `/projects/${hit.id}`
     if (hit.kind === 'file') return '/library'
+    if (hit.kind === 'journal') return '/journal'
+    if (hit.kind === 'reading') return '/reading'
+    if (hit.kind === 'goal') return '/goals'
     return `/knowledge/${hit.id}`
   }
 
@@ -36,7 +39,7 @@ export function SearchPage() {
     <div className="space-y-6">
       <div>
         <h1>Search</h1>
-        <p className="mt-1 text-sm">Find notes, files, tasks, projects, and inspirations. Ctrl+K opens this from anywhere.</p>
+        <p className="mt-1 text-sm">Find notes, files, tasks, journal entries, reading, and goals. Ctrl+K opens the command palette.</p>
       </div>
       <div className="grid gap-3 md:grid-cols-3">
         <div className="space-y-1">
@@ -53,6 +56,9 @@ export function SearchPage() {
           <option value="bookmark">Bookmarks</option>
           <option value="project">Projects</option>
           <option value="file">Files</option>
+          <option value="journal">Journal</option>
+          <option value="reading">Reading</option>
+          <option value="goal">Goals</option>
           <option value="quote">Quotes</option>
           <option value="book">Books</option>
           <option value="paper">Papers</option>

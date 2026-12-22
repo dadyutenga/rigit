@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, type Task } from '@/lib/api'
+import { api, type Reminder, type Task } from '@/lib/api'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 
@@ -12,10 +13,13 @@ export function CalendarPage() {
   const [cursor, setCursor] = useState(() => new Date())
   const [view, setView] = useState<'month' | 'week' | 'day'>('month')
   const [tasks, setTasks] = useState<Task[]>([])
+  const [reminders, setReminders] = useState<Reminder[]>([])
+  const [pendingDelete, setPendingDelete] = useState<Reminder | null>(null)
   const month = monthValue(cursor)
 
   useEffect(() => {
     void api.calendar(month).then((data) => setTasks(data.tasks))
+    void api.listReminders().then(setReminders)
   }, [month])
 
   const days = useMemo(() => {
@@ -122,6 +126,39 @@ export function CalendarPage() {
         </div>
       </Card>
       )}
+      <Card className="space-y-3">
+        <h2>Reminders</h2>
+        {reminders.length === 0 ? <p className="text-sm text-muted">No reminders.</p> : null}
+        {reminders.map((reminder) => (
+          <div key={reminder.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span>
+              {reminder.title}
+              <span className="ml-2 text-xs text-muted">{reminder.remind_at}</span>
+            </span>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={() => void api.updateReminder(reminder.id, { snooze_minutes: 30 }).then(() => api.listReminders().then(setReminders))}>
+                Snooze
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setPendingDelete(reminder)}>
+                Delete
+              </Button>
+            </div>
+          </div>
+        ))}
+      </Card>
+      {pendingDelete ? (
+        <ConfirmDialog
+          title="Delete reminder"
+          body={`Delete “${pendingDelete.title}”?`}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            void api.deleteReminder(pendingDelete.id).then(() => {
+              setPendingDelete(null)
+              return api.listReminders().then(setReminders)
+            })
+          }}
+        />
+      ) : null}
     </div>
   )
 }

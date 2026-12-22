@@ -51,6 +51,43 @@ func NewIdempotencyKey(purpose string) string {
 	return purpose + ":" + hex.EncodeToString(buf)
 }
 
+func (c *Client) SendText(ctx context.Context, to, subject, text, idempotency string) (string, error) {
+	if !c.Ready() {
+		return "", fmt.Errorf("njiwa mail is not configured")
+	}
+	body, err := json.Marshal(map[string]any{
+		"from":    c.From,
+		"to":      to,
+		"subject": subject,
+		"text":    text,
+	})
+	if err != nil {
+		return "", err
+	}
+	if idempotency == "" {
+		idempotency = NewIdempotencyKey("mail")
+	}
+	var last error
+	delay := time.Second
+	for attempt := 1; attempt <= 4; attempt++ {
+		id, retryable, err := c.postEmail(ctx, idempotency, body)
+		if err == nil {
+			return id, nil
+		}
+		last = err
+		if !retryable || attempt == 4 || ctx.Err() != nil {
+			return "", err
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(delay):
+		}
+		delay *= 2
+	}
+	return "", last
+}
+
 func (c *Client) SendPasswordReset(ctx context.Context, to, resetURL string, expiresMinutes int) (string, error) {
 	if !c.Ready() {
 		return "", fmt.Errorf("njiwa mail is not configured")

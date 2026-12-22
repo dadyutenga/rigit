@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/dadi/rigit/internal/database/sqlcdb"
-	"github.com/dadi/rigit/internal/httpx"
+	"github.com/dadyutenga/rigit/internal/database/sqlcdb"
+	"github.com/dadyutenga/rigit/internal/httpx"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 

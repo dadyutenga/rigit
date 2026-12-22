@@ -57,6 +57,7 @@ export function TaskDetailPage() {
       due_date: task.due_date,
       due_at: task.due_at,
       recurrence: task.recurrence ?? 'none',
+      recurrence_rule: task.recurrence === 'custom' ? task.recurrence_rule ?? 'every:2:weeks' : null,
       project_id: task.project_id,
       tag_ids: tagIds,
     })
@@ -92,7 +93,15 @@ export function TaskDetailPage() {
               <option value="daily">Daily</option>
               <option value="weekly">Weekly</option>
               <option value="monthly">Monthly</option>
+              <option value="custom">Custom</option>
             </select>
+            {task.recurrence === 'custom' ? (
+              <Input
+                value={task.recurrence_rule ?? 'every:2:weeks'}
+                onChange={(event) => setTask({ ...task, recurrence_rule: event.target.value })}
+                aria-label="Custom recurrence rule"
+              />
+            ) : null}
             <select className="w-full" value={task.project_id ?? ''} onChange={(event) => setTask({ ...task, project_id: event.target.value || null })}>
               <option value="">No project</option>
               {projects.map((project) => (

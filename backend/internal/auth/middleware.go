@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/dadi/rigit/internal/httpx"
+	"github.com/dadyutenga/rigit/internal/httpx"
 )
 
 func bearerToken(r *http.Request) string {
@@ -40,6 +40,27 @@ func CSRF(next http.Handler) http.Handler {
 	})
 }
 
+func OptionalAuth(service *Service) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if raw := bearerToken(r); raw != "" {
+				user, err := service.UserFromAPIToken(r.Context(), raw)
+				if err == nil && user.Allows("read") {
+					next.ServeHTTP(w, r.WithContext(WithUser(r.Context(), user)))
+					return
+				}
+			}
+			if cookie, err := r.Cookie(SessionCookieName); err == nil {
+				if user, err := service.UserFromSession(r.Context(), cookie.Value); err == nil {
+					next.ServeHTTP(w, r.WithContext(WithUser(r.Context(), user)))
+					return
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 func RequireAuth(service *Service) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -47,6 +68,10 @@ func RequireAuth(service *Service) func(http.Handler) http.Handler {
 				user, err := service.UserFromAPIToken(r.Context(), raw)
 				if err != nil {
 					writeAuthError(w, err)
+					return
+				}
+				if !tokenAllows(user, r) {
+					httpx.Error(w, http.StatusForbidden, "insufficient_scope", "This token cannot perform that action")
 					return
 				}
 				next.ServeHTTP(w, r.WithContext(WithUser(r.Context(), user)))
@@ -66,6 +91,16 @@ func RequireAuth(service *Service) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r.WithContext(WithUser(r.Context(), user)))
 		})
 	}
+}
+
+func tokenAllows(user User, r *http.Request) bool {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return user.Allows("read")
+	}
+	if r.Method == http.MethodPost && (r.URL.Path == "/api/v1/knowledge" || strings.HasPrefix(r.URL.Path, "/api/v1/knowledge/")) {
+		return user.Allows("capture:write") || user.Allows("write")
+	}
+	return user.Allows("write")
 }
 
 func writeAuthError(w http.ResponseWriter, err error) {

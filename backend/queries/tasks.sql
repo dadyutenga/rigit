@@ -80,3 +80,12 @@ RETURNING id, user_id, project_id, title, description, status, priority, due_dat
 -- name: DeleteTask :exec
 DELETE FROM tasks
 WHERE id = $1 AND user_id = $2;
+
+-- name: ListSubtasks :many
+SELECT id, user_id, project_id, title, description, status, priority, due_date, completed_at, created_at, updated_at, archived_at
+FROM tasks
+WHERE user_id = $1
+  AND parent_id = $2
+  AND deleted_at IS NULL
+  AND archived_at IS NULL
+ORDER BY created_at ASC;

@@ -1,0 +1,10 @@
+[Unit]
+Description=RigIT backup
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/rigit
+Environment=COMPOSE_FILE=/opt/rigit/docker-compose.prod.yml
+Environment=BACKUP_RETENTION_DAYS=14
+ExecStart=/opt/rigit/deployments/backup.sh --prod

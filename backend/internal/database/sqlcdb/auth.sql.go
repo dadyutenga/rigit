@@ -76,7 +76,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (U
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (email, password_hash)
 VALUES ($1, $2)
-RETURNING id, email, password_hash, created_at, updated_at
+RETURNING id, email, password_hash, created_at, updated_at, timezone, daily_digest_enabled, daily_digest_time, reminder_emails_enabled, last_digest_sent_date, calendar_feed_token_hash, landing_page
 `
 
 type CreateUserParams struct {
@@ -93,6 +93,13 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Timezone,
+		&i.DailyDigestEnabled,
+		&i.DailyDigestTime,
+		&i.ReminderEmailsEnabled,
+		&i.LastDigestSentDate,
+		&i.CalendarFeedTokenHash,
+		&i.LandingPage,
 	)
 	return i, err
 }
@@ -187,7 +194,7 @@ func (q *Queries) GetSessionByTokenHash(ctx context.Context, tokenHash string) (
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, created_at, updated_at
+SELECT id, email, password_hash, created_at, updated_at, timezone, daily_digest_enabled, daily_digest_time, reminder_emails_enabled, last_digest_sent_date, calendar_feed_token_hash, landing_page
 FROM users
 WHERE email = $1
 `
@@ -201,12 +208,19 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Timezone,
+		&i.DailyDigestEnabled,
+		&i.DailyDigestTime,
+		&i.ReminderEmailsEnabled,
+		&i.LastDigestSentDate,
+		&i.CalendarFeedTokenHash,
+		&i.LandingPage,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, password_hash, created_at, updated_at
+SELECT id, email, password_hash, created_at, updated_at, timezone, daily_digest_enabled, daily_digest_time, reminder_emails_enabled, last_digest_sent_date, calendar_feed_token_hash, landing_page
 FROM users
 WHERE id = $1
 `
@@ -220,6 +234,13 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Timezone,
+		&i.DailyDigestEnabled,
+		&i.DailyDigestTime,
+		&i.ReminderEmailsEnabled,
+		&i.LastDigestSentDate,
+		&i.CalendarFeedTokenHash,
+		&i.LandingPage,
 	)
 	return i, err
 }

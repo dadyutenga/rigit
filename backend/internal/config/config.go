@@ -34,6 +34,8 @@ type Config struct {
 	NjiwaMailURL      string
 	NjiwaMailAPIKey   string
 	NjiwaMailFrom     string
+	SetupToken        string
+	ClamAVEnabled     bool
 }
 
 func Load() (Config, error) {
@@ -61,6 +63,8 @@ func Load() (Config, error) {
 		NjiwaMailURL:      strings.TrimRight(getenv("NJIWA_MAIL_URL", ""), "/"),
 		NjiwaMailAPIKey:   getenv("NJIWA_MAIL_API_KEY", ""),
 		NjiwaMailFrom:     getenv("NJIWA_MAIL_FROM", ""),
+		SetupToken:        getenv("SETUP_TOKEN", ""),
+		ClamAVEnabled:     getenvBool("CLAMAV_ENABLED", false),
 	}
 	for _, cidr := range strings.Split(getenv("TRUSTED_PROXIES", ""), ",") {
 		cidr = strings.TrimSpace(cidr)
@@ -72,10 +76,14 @@ func Load() (Config, error) {
 	if cfg.DatabaseURL == "" {
 		return Config{}, fmt.Errorf("DATABASE_URL is required")
 	}
-	if cfg.R2Endpoint != "" || cfg.R2Bucket != "" || cfg.R2AccessKeyID != "" || cfg.R2SecretAccessKey != "" {
-		if cfg.R2Endpoint == "" || cfg.R2Bucket == "" || cfg.R2AccessKeyID == "" || cfg.R2SecretAccessKey == "" {
-			return Config{}, fmt.Errorf("R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID, and R2_SECRET_ACCESS_KEY are all required for object storage")
-		}
+	if cfg.R2AccessKeyID == "" && cfg.R2SecretAccessKey == "" {
+		cfg.R2Endpoint = ""
+		cfg.R2Bucket = ""
+	} else if cfg.R2Endpoint == "" || cfg.R2Bucket == "" || cfg.R2AccessKeyID == "" || cfg.R2SecretAccessKey == "" {
+		return Config{}, fmt.Errorf("R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID, and R2_SECRET_ACCESS_KEY are all required for object storage")
+	}
+	if cfg.ClamAVEnabled && cfg.ClamdAddr == "" {
+		return Config{}, fmt.Errorf("CLAMD_ADDR is required when CLAMAV_ENABLED is true")
 	}
 
 	origins := getenv("CORS_ORIGINS", "http://localhost:5173")

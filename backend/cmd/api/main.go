@@ -10,13 +10,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/dadi/rigit/internal/app"
-	"github.com/dadi/rigit/internal/auth"
-	"github.com/dadi/rigit/internal/config"
-	"github.com/dadi/rigit/internal/database"
-	"github.com/dadi/rigit/internal/httpserver"
-	"github.com/dadi/rigit/internal/mail"
-	"github.com/dadi/rigit/internal/storage"
+	"github.com/dadyutenga/rigit/internal/app"
+	"github.com/dadyutenga/rigit/internal/auth"
+	"github.com/dadyutenga/rigit/internal/config"
+	"github.com/dadyutenga/rigit/internal/database"
+	"github.com/dadyutenga/rigit/internal/httpserver"
+	"github.com/dadyutenga/rigit/internal/mail"
+	"github.com/dadyutenga/rigit/internal/storage"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -49,6 +49,16 @@ func main() {
 		slog.Error("bootstrap owner", "err", err)
 		os.Exit(1)
 	}
+	if token, err := authService.PrepareSetupToken(ctx, cfg.SetupToken); err != nil {
+		slog.Error("prepare setup token", "err", err)
+		os.Exit(1)
+	} else if token != "" {
+		if cfg.SetupToken != "" {
+			slog.Info("setup token configured from SETUP_TOKEN")
+		} else {
+			slog.Info("setup token for first owner", "setup_token", token)
+		}
+	}
 	if err := authService.DeleteExpiredSessions(ctx); err != nil {
 		slog.Error("delete expired sessions", "err", err)
 	}
@@ -71,9 +81,15 @@ func main() {
 	server := httpserver.New(pool, authHandler, authService, cfg.CORSOrigins, store, app.Options{
 		QuotaBytes:      cfg.StorageQuotaBytes,
 		ClamdAddr:       cfg.ClamdAddr,
+		ClamAVEnabled:   cfg.ClamAVEnabled,
 		AccessKeyID:     cfg.R2AccessKeyID,
 		SecretAccessKey: cfg.R2SecretAccessKey,
+		Mail:            mail.New(cfg.NjiwaMailURL, cfg.NjiwaMailAPIKey, cfg.NjiwaMailFrom),
 	}, cfg.APIRateLimit, cfg.APIRateWindow)
+
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	defer stopWorker()
+	go app.NewScheduler(pool, mail.New(cfg.NjiwaMailURL, cfg.NjiwaMailAPIKey, cfg.NjiwaMailFrom)).Run(workerCtx)
 
 	httpServer := &http.Server{
 		Addr:              cfg.HTTPAddr,
@@ -105,6 +121,7 @@ func main() {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	<-stop
+	stopWorker()
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"net/mail"
@@ -9,8 +10,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/dadi/rigit/internal/database/sqlcdb"
-	njiwamail "github.com/dadi/rigit/internal/mail"
+	"github.com/dadyutenga/rigit/internal/database/sqlcdb"
+	njiwamail "github.com/dadyutenga/rigit/internal/mail"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -30,8 +31,10 @@ type Service struct {
 	pool      *pgxpool.Pool
 	q         *sqlcdb.Queries
 	ttl       time.Duration
-	mail      *njiwamail.Client
-	publicURL string
+	mail       *njiwamail.Client
+	publicURL  string
+	setupHash  string
+	setupToken string
 }
 
 func NewService(pool *pgxpool.Pool, ttl time.Duration) *Service {
@@ -68,6 +71,45 @@ func (s *Service) Bootstrap(ctx context.Context, email, password string) error {
 	}
 	_, err = s.CreateOwner(ctx, email, password)
 	return err
+}
+
+func (s *Service) PrepareSetupToken(ctx context.Context, configured string) (string, error) {
+	needsSetup, err := s.NeedsSetup(ctx)
+	if err != nil {
+		return "", err
+	}
+	if !needsSetup {
+		s.setupHash = ""
+		s.setupToken = ""
+		_, _ = s.pool.Exec(ctx, `DELETE FROM instance_setup`)
+		return "", nil
+	}
+	configured = strings.TrimSpace(configured)
+	if configured != "" {
+		s.setupToken = configured
+		s.setupHash = HashToken(configured)
+	} else {
+		raw, hash, err := NewToken()
+		if err != nil {
+			return "", err
+		}
+		s.setupToken = raw
+		s.setupHash = hash
+	}
+	_, err = s.pool.Exec(ctx, `
+		INSERT INTO instance_setup (id, token_hash) VALUES (1, $1)
+		ON CONFLICT (id) DO UPDATE SET token_hash = EXCLUDED.token_hash, created_at = NOW()`, s.setupHash)
+	if err != nil {
+		return "", err
+	}
+	return s.setupToken, nil
+}
+
+func (s *Service) SetupTokenMatches(raw string) bool {
+	if s.setupHash == "" {
+		return false
+	}
+	return subtleCompare(HashToken(strings.TrimSpace(raw)), s.setupHash)
 }
 
 func (s *Service) CreateOwner(ctx context.Context, email, password string) (sqlcdb.User, error) {
@@ -109,6 +151,9 @@ func (s *Service) CreateOwner(ctx context.Context, email, password string) (sqlc
 	if err := tx.Commit(ctx); err != nil {
 		return sqlcdb.User{}, err
 	}
+	s.setupHash = ""
+	s.setupToken = ""
+	_, _ = s.pool.Exec(ctx, `DELETE FROM instance_setup`)
 	return user, nil
 }
 
@@ -179,8 +224,15 @@ func (s *Service) UserFromAPIToken(ctx context.Context, rawToken string) (User, 
 		}
 		return User{}, err
 	}
+	if token.ExpiresAt.Valid && !token.ExpiresAt.Time.After(time.Now()) {
+		return User{}, ErrInvalidCredentials
+	}
 	_ = s.q.TouchAPIToken(ctx, token.ID)
-	return User{ID: token.UserID, Email: token.Email}, nil
+	scopes := token.Scopes
+	if len(scopes) == 0 {
+		scopes = []string{"read", "capture:write"}
+	}
+	return User{ID: token.UserID, Email: token.Email, Scopes: scopes, TokenAuth: true}, nil
 }
 
 func (s *Service) DeleteExpiredSessions(ctx context.Context) error {
@@ -269,6 +321,13 @@ func (s *Service) ResetPassword(ctx context.Context, rawToken, password string) 
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+func subtleCompare(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
 
 func normalizeEmail(email string) (string, error) {

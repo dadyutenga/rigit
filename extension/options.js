@@ -5,8 +5,15 @@ async function load() {
 }
 
 document.getElementById('save').addEventListener('click', async () => {
+  const baseUrl = document.getElementById('baseUrl').value.trim()
+  const origin = new URL(baseUrl).origin + '/*'
+  const granted = await chrome.permissions.request({ origins: [origin] })
+  if (!granted) {
+    document.getElementById('status').textContent = 'Permission to reach that RigIT URL was not granted.'
+    return
+  }
   await chrome.storage.sync.set({
-    baseUrl: document.getElementById('baseUrl').value.trim(),
+    baseUrl,
     token: document.getElementById('token').value.trim(),
   })
   document.getElementById('status').textContent = 'Saved.'

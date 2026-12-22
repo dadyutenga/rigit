@@ -30,7 +30,7 @@ export function TemplatesPage() {
     await load()
   }
 
-  async function useTemplate(template: Template) {
+  async function applyTemplate(template: Template) {
     if (template.kind === 'note') {
       const item = await api.createKnowledge({ type: 'note', title: template.name, content: template.content })
       navigate(`/knowledge/${item.id}`)
@@ -79,7 +79,7 @@ export function TemplatesPage() {
             <p className="text-xs text-muted">{template.kind}</p>
           </div>
           <div className="flex gap-2">
-            <Button size="sm" onClick={() => void useTemplate(template)}>
+            <Button size="sm" onClick={() => void applyTemplate(template)}>
               Use
             </Button>
             <Button size="sm" variant="ghost" onClick={() => void api.deleteTemplate(template.id).then(load)}>

@@ -7,11 +7,12 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/dadi/rigit/internal/auth"
-	"github.com/dadi/rigit/internal/database/sqlcdb"
-	"github.com/dadi/rigit/internal/httpx"
-	"github.com/dadi/rigit/internal/ids"
-	"github.com/dadi/rigit/internal/storage"
+	"github.com/dadyutenga/rigit/internal/auth"
+	"github.com/dadyutenga/rigit/internal/database/sqlcdb"
+	"github.com/dadyutenga/rigit/internal/httpx"
+	"github.com/dadyutenga/rigit/internal/ids"
+	njiwamail "github.com/dadyutenga/rigit/internal/mail"
+	"github.com/dadyutenga/rigit/internal/storage"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -28,13 +29,16 @@ type Handler struct {
 	quotaBytes    int64
 	accessKeyHint string
 	secretSet     bool
+	mail          *njiwamail.Client
 }
 
 type Options struct {
 	QuotaBytes      int64
 	ClamdAddr       string
+	ClamAVEnabled   bool
 	AccessKeyID     string
 	SecretAccessKey string
+	Mail            *njiwamail.Client
 }
 
 func NewHandler(pool *pgxpool.Pool, store storage.Store, opts Options) *Handler {
@@ -45,10 +49,11 @@ func NewHandler(pool *pgxpool.Pool, store storage.Store, opts Options) *Handler 
 		pool:          pool,
 		q:             sqlcdb.New(pool),
 		store:         store,
-		scanner:       newFileScanner(opts.ClamdAddr),
+		scanner:       newFileScanner(opts.ClamdAddr, opts.ClamAVEnabled),
 		quotaBytes:    opts.QuotaBytes,
 		accessKeyHint: maskAccessKey(opts.AccessKeyID),
 		secretSet:     strings.TrimSpace(opts.SecretAccessKey) != "",
+		mail:          opts.Mail,
 	}
 }
 

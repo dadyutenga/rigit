@@ -1,19 +1,28 @@
 import { useEffect, useState } from 'react'
 import { flushOfflineQueue } from '@/lib/api'
-import { listQueue } from '@/lib/offline'
+import { listFailed, listQueue } from '@/lib/offline'
 
 export function OfflineBanner() {
   const [offline, setOffline] = useState(!navigator.onLine)
   const [pending, setPending] = useState(0)
+  const [failed, setFailed] = useState<string[]>([])
+  const [notice, setNotice] = useState('')
 
   async function refresh() {
     setOffline(!navigator.onLine)
-    setPending((await listQueue()).length)
+    const queue = await listQueue()
+    setPending(queue.filter((item) => item.status !== 'failed').length)
+    setFailed((await listFailed()).map((item) => item.error || 'An offline change failed.'))
   }
 
   useEffect(() => {
     void refresh()
     const onChange = () => {
+      void refresh()
+    }
+    const onNotice = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail
+      if (detail) setNotice(detail)
       void refresh()
     }
     const onOnline = () => {
@@ -24,18 +33,23 @@ export function OfflineBanner() {
     window.addEventListener('online', onOnline)
     window.addEventListener('offline', onChange)
     window.addEventListener('rigit-offline-change', onChange)
+    window.addEventListener('rigit-sync-notice', onNotice)
     return () => {
       window.removeEventListener('online', onOnline)
       window.removeEventListener('offline', onChange)
       window.removeEventListener('rigit-offline-change', onChange)
+      window.removeEventListener('rigit-sync-notice', onNotice)
     }
   }, [])
 
-  if (!offline && pending === 0) return null
+  if (!offline && pending === 0 && failed.length === 0 && !notice) return null
 
   return (
     <div className="border-b border-border px-4 py-2 text-sm text-danger">
-      {offline ? 'You are offline. What is already here stays readable, and new changes will sync later.' : `${pending} change${pending === 1 ? '' : 's'} waiting to sync.`}
+      {offline ? 'You are offline. What is already here stays readable, and new changes will sync later.' : null}
+      {!offline && pending > 0 ? `${pending} change${pending === 1 ? '' : 's'} waiting to sync.` : null}
+      {failed.length > 0 ? ` ${failed[0]}` : null}
+      {notice ? ` ${notice}` : null}
     </div>
   )
 }

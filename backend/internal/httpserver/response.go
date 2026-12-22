@@ -3,7 +3,7 @@ package httpserver
 import (
 	"net/http"
 
-	"github.com/dadi/rigit/internal/httpx"
+	"github.com/dadyutenga/rigit/internal/httpx"
 )
 
 func JSON(w http.ResponseWriter, status int, data any) {

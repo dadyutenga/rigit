@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/dadi/rigit/internal/app"
-	"github.com/dadi/rigit/internal/auth"
-	"github.com/dadi/rigit/internal/storage"
+	"github.com/dadyutenga/rigit/internal/app"
+	"github.com/dadyutenga/rigit/internal/auth"
+	"github.com/dadyutenga/rigit/internal/storage"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -62,6 +62,7 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/auth/forgot-password", s.auth.ForgotPassword)
 		r.Post("/auth/reset-password", s.auth.ResetPassword)
 		r.Post("/auth/logout", s.auth.Logout)
+		r.With(auth.OptionalAuth(s.service)).Get("/calendar.ics", s.app.CalendarICS)
 
 		r.Group(func(r chi.Router) {
 			r.Use(auth.RequireAuth(s.service))
@@ -100,7 +101,12 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/archive", s.app.Archive)
 			r.Get("/export", s.app.Export)
 			r.Get("/calendar", s.app.Calendar)
-			r.Get("/calendar.ics", s.app.CalendarICS)
+			r.Post("/calendar-feed", s.app.RotateCalendarFeed)
+			r.Delete("/calendar-feed", s.app.RevokeCalendarFeed)
+			r.Get("/preferences", s.app.GetPreferences)
+			r.Patch("/preferences", s.app.UpdatePreferences)
+			r.Post("/digest/test", s.app.TestDigest)
+			r.Get("/today", s.app.Today)
 			r.Get("/recommendations", s.app.Recommendations)
 			r.Get("/tokens", s.app.ListTokens)
 			r.Post("/tokens", s.app.CreateToken)
@@ -143,6 +149,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/goals", s.app.ListGoals)
 			r.Post("/goals", s.app.CreateGoal)
 			r.Patch("/goals/{id}", s.app.UpdateGoal)
+			r.Delete("/goals/{id}", s.app.DeleteGoal)
 			r.Post("/goals/{id}/milestones", s.app.AddMilestone)
 			r.Patch("/milestones/{itemId}", s.app.UpdateMilestone)
 			r.Get("/templates", s.app.ListTemplates)
@@ -151,6 +158,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/reminders", s.app.ListReminders)
 			r.Post("/reminders", s.app.CreateReminder)
 			r.Patch("/reminders/{id}", s.app.UpdateReminder)
+			r.Delete("/reminders/{id}", s.app.DeleteReminder)
 			r.Get("/activity", s.app.Activity)
 			r.Get("/trash", s.app.Trash)
 			r.Get("/analytics", s.app.Analytics)
@@ -188,8 +196,8 @@ func (s *Server) cors(next http.Handler) http.Handler {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Credentials", "true")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-CSRF-Token, Authorization")
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-CSRF-Token, Authorization, If-Match")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		}
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
