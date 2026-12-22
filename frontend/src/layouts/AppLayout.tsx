@@ -3,11 +3,12 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api, type ActivityEvent, type Reminder } from '@/lib/api'
 import { useAuth } from '@/auth/AuthProvider'
 import { OfflineBanner } from '@/components/OfflineBanner'
+import { CommandPalette } from '@/components/CommandPalette'
 import { QuickCapture } from '@/components/QuickCapture'
 import { cn } from '@/lib/utils'
 
 const primary = [
-  { to: '/', label: 'Today', end: true },
+  { to: '/today', label: 'Today' },
   { to: '/tasks', label: 'Tasks' },
   { to: '/knowledge', label: 'Notes' },
   { to: '/library', label: 'Files' },
@@ -28,7 +29,7 @@ const workspace = [
 ]
 
 const mobileLinks = [
-  { to: '/', label: 'Today' },
+  { to: '/today', label: 'Today' },
   { to: '/tasks', label: 'Tasks' },
   { to: '/knowledge', label: 'Notes' },
   { to: '/library', label: 'Files' },
@@ -50,27 +51,35 @@ function navClass(isActive: boolean) {
   )
 }
 
-export function AppLayout() {
+export function AppLayout({ landing = 'today' }: { landing?: 'today' | 'dashboard' }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [query, setQuery] = useState('')
   const [captureOpen, setCaptureOpen] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
   const [reminders, setReminders] = useState<Reminder[]>([])
   const [recent, setRecent] = useState<ActivityEvent[]>([])
 
   useEffect(() => {
-    void api.listReminders(true).then(setReminders).catch(() => setReminders([]))
-    void api.activity().then((activity) => setRecent(activity.slice(0, 4))).catch(() => setRecent([]))
+    const refreshChrome = () => {
+      void api.listReminders(true).then(setReminders).catch(() => setReminders([]))
+      void api.activity().then((activity) => setRecent(activity.slice(0, 4))).catch(() => setRecent([]))
+    }
+    refreshChrome()
+    window.addEventListener('rigit-data-changed', refreshChrome)
 
     function onKey(event: KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        navigate('/search')
+        setPaletteOpen(true)
       }
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('rigit-data-changed', refreshChrome)
+    }
   }, [navigate, location.pathname])
 
   function onSearch(event: FormEvent) {
@@ -99,8 +108,13 @@ export function AppLayout() {
 
         <div className="mt-6 min-h-0 flex-1 overflow-y-auto">
           <nav className="space-y-1">
+            {landing === 'dashboard' ? (
+              <NavLink to="/" end className={({ isActive }) => navClass(isActive)}>
+                Dashboard
+              </NavLink>
+            ) : null}
             {primary.map((link) => (
-              <NavLink key={link.to} to={link.to} end={'end' in link ? link.end : false} className={({ isActive }) => navClass(isActive)}>
+              <NavLink key={link.to} to={link.to} className={({ isActive }) => navClass(isActive)}>
                 {link.label}
               </NavLink>
             ))}
@@ -130,9 +144,24 @@ export function AppLayout() {
 
         <div className="shrink-0 pt-4">
           {reminders.length > 0 ? (
-            <button type="button" className="mb-3 block text-left text-sm text-danger" onClick={() => navigate('/calendar')}>
-              {reminders.length} reminder{reminders.length === 1 ? '' : 's'} due
-            </button>
+            <div className="mb-3 space-y-2">
+              <p className="text-sm text-danger">
+                {reminders.length} reminder{reminders.length === 1 ? '' : 's'} due
+              </p>
+              {reminders.slice(0, 3).map((reminder) => (
+                <div key={reminder.id} className="text-sm">
+                  <p>{reminder.title}</p>
+                  <div className="mt-1 flex gap-2">
+                    <button type="button" className="underline" onClick={() => void api.updateReminder(reminder.id, { snooze_minutes: 30 }).then(() => api.listReminders(true).then(setReminders))}>
+                      Snooze
+                    </button>
+                    <button type="button" className="underline" onClick={() => void api.updateReminder(reminder.id, { is_done: true }).then(() => api.listReminders(true).then(setReminders))}>
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : null}
           <button type="button" className="text-sm underline underline-offset-4" onClick={() => setCaptureOpen(true)}>
             Write something down
@@ -156,6 +185,9 @@ export function AppLayout() {
               className="h-8 w-full border-0 border-b border-[color:var(--color-input-border)] bg-transparent text-sm outline-none"
             />
           </form>
+          <button type="button" className="text-sm text-muted" onClick={() => setPaletteOpen(true)}>
+            Search
+          </button>
           <button type="button" className="text-sm text-muted" onClick={() => void logout()}>
             Log out
           </button>
@@ -168,7 +200,7 @@ export function AppLayout() {
             <NavLink
               key={link.to}
               to={link.to}
-              end={link.to === '/'}
+              end={link.to === '/today'}
               className={({ isActive }) => cn('px-2 py-3 text-center text-sm text-muted', isActive && 'text-foreground underline underline-offset-4')}
             >
               {link.label}
@@ -176,7 +208,12 @@ export function AppLayout() {
           ))}
         </nav>
       </div>
-      <QuickCapture open={captureOpen} onOpenChange={setCaptureOpen} onCreated={() => window.location.reload()} />
+      <QuickCapture
+        open={captureOpen}
+        onOpenChange={setCaptureOpen}
+        onCreated={() => window.dispatchEvent(new Event('rigit-data-changed'))}
+      />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
   )
 }

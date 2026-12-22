@@ -178,6 +178,69 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (GetTaskRow, e
 	return i, err
 }
 
+const listSubtasks = `-- name: ListSubtasks :many
+SELECT id, user_id, project_id, title, description, status, priority, due_date, completed_at, created_at, updated_at, archived_at
+FROM tasks
+WHERE user_id = $1
+  AND parent_id = $2
+  AND deleted_at IS NULL
+  AND archived_at IS NULL
+ORDER BY created_at ASC
+`
+
+type ListSubtasksParams struct {
+	UserID   pgtype.UUID `json:"user_id"`
+	ParentID pgtype.UUID `json:"parent_id"`
+}
+
+type ListSubtasksRow struct {
+	ID          pgtype.UUID        `json:"id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	ProjectID   pgtype.UUID        `json:"project_id"`
+	Title       string             `json:"title"`
+	Description *string            `json:"description"`
+	Status      string             `json:"status"`
+	Priority    string             `json:"priority"`
+	DueDate     pgtype.Date        `json:"due_date"`
+	CompletedAt pgtype.Timestamptz `json:"completed_at"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	ArchivedAt  pgtype.Timestamptz `json:"archived_at"`
+}
+
+func (q *Queries) ListSubtasks(ctx context.Context, arg ListSubtasksParams) ([]ListSubtasksRow, error) {
+	rows, err := q.db.Query(ctx, listSubtasks, arg.UserID, arg.ParentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSubtasksRow{}
+	for rows.Next() {
+		var i ListSubtasksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.ProjectID,
+			&i.Title,
+			&i.Description,
+			&i.Status,
+			&i.Priority,
+			&i.DueDate,
+			&i.CompletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ArchivedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTasks = `-- name: ListTasks :many
 SELECT id, user_id, project_id, title, description, status, priority, due_date, completed_at, created_at, updated_at, archived_at
 FROM tasks

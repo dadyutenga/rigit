@@ -1,0 +1,2 @@
+# Daily backup with 14-day retention. Adjust the path to the checkout.
+30 2 * * * cd /opt/rigit && COMPOSE_FILE=docker-compose.prod.yml BACKUP_RETENTION_DAYS=14 ./deployments/backup.sh --prod

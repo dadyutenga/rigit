@@ -15,9 +15,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/dadi/rigit/internal/database/sqlcdb"
-	"github.com/dadi/rigit/internal/httpx"
-	"github.com/dadi/rigit/internal/ids"
+	"github.com/dadyutenga/rigit/internal/database/sqlcdb"
+	"github.com/dadyutenga/rigit/internal/httpx"
+	"github.com/dadyutenga/rigit/internal/ids"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -146,6 +146,10 @@ func (h *Handler) CreateFolder(w http.ResponseWriter, r *http.Request) {
 	parentID, err := ids.Optional(req.ParentID)
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, "validation_error", "parent_id is invalid")
+		return
+	}
+	if err := h.ensureFolder(r.Context(), user.ID, parentID); err != nil {
+		notFoundOrError(w, err, "Parent folder not found", "Could not validate parent folder")
 		return
 	}
 	var id pgtype.UUID
@@ -286,8 +290,24 @@ func (h *Handler) UploadFiles(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "validation_error", "Upload is too large or invalid")
 		return
 	}
-	folderID, _ := ids.Optional(optionalForm(r, "folder_id"))
-	projectID, _ := ids.Optional(optionalForm(r, "project_id"))
+	folderID, err := ids.Optional(optionalString(optionalForm(r, "folder_id")))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "validation_error", "folder_id is invalid")
+		return
+	}
+	projectID, err := ids.Optional(optionalString(optionalForm(r, "project_id")))
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "validation_error", "project_id is invalid")
+		return
+	}
+	if err := h.ensureFolder(r.Context(), user.ID, folderID); err != nil {
+		notFoundOrError(w, err, "Folder not found", "Could not validate folder")
+		return
+	}
+	if err := h.ensureProject(r.Context(), user.ID, projectID); err != nil {
+		notFoundOrError(w, err, "Project not found", "Could not validate project")
+		return
+	}
 	files := r.MultipartForm.File["files"]
 	if len(files) == 0 {
 		files = r.MultipartForm.File["file"]
@@ -359,9 +379,35 @@ func (h *Handler) UpdateFile(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON")
 		return
 	}
-	folderID, _ := ids.Optional(req.FolderID)
-	projectID, _ := ids.Optional(req.ProjectID)
-	_, err := h.pool.Exec(r.Context(), `
+	folderID, err := ids.Optional(req.FolderID)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "validation_error", "folder_id is invalid")
+		return
+	}
+	projectID, err := ids.Optional(req.ProjectID)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "validation_error", "project_id is invalid")
+		return
+	}
+	if req.FolderID != nil {
+		if err := h.ensureFolder(r.Context(), user.ID, folderID); err != nil {
+			notFoundOrError(w, err, "Folder not found", "Could not validate folder")
+			return
+		}
+	}
+	if req.ProjectID != nil {
+		if err := h.ensureProject(r.Context(), user.ID, projectID); err != nil {
+			notFoundOrError(w, err, "Project not found", "Could not validate project")
+			return
+		}
+	}
+	if req.TagIDs != nil {
+		if _, err := h.ensureTags(r.Context(), user.ID, req.TagIDs); err != nil {
+			httpx.Error(w, http.StatusBadRequest, "validation_error", "One or more tags are invalid")
+			return
+		}
+	}
+	_, err = h.pool.Exec(r.Context(), `
 		UPDATE files SET
 			name = COALESCE($3, name),
 			description = CASE WHEN $4 THEN $5 ELSE description END,
@@ -806,6 +852,10 @@ func knowledgeTypes() []string {
 		"quote", "person", "book", "paper", "website", "video",
 		"article", "product", "technology", "idea",
 	}
+}
+
+func optionalString(value *string) *string {
+	return value
 }
 
 func optionalForm(r *http.Request, key string) *string {

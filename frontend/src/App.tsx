@@ -1,10 +1,13 @@
+import { useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
+import { api } from '@/lib/api'
 import { AuthProvider, useAuth } from '@/auth/AuthProvider'
 import { AppLayout } from '@/layouts/AppLayout'
 import { ActivityPage } from '@/pages/ActivityPage'
 import { ArchivePage } from '@/pages/ArchivePage'
 import { CalendarPage } from '@/pages/CalendarPage'
 import { DashboardPage } from '@/pages/DashboardPage'
+import { TodayPage } from '@/pages/TodayPage'
 import { GoalsPage } from '@/pages/GoalsPage'
 import { JournalPage } from '@/pages/JournalPage'
 import { KnowledgeEditorPage } from '@/pages/KnowledgeEditorPage'
@@ -27,8 +30,14 @@ import { LoadingState } from '@/components/LoadingState'
 
 function ProtectedApp() {
   const { user, loading } = useAuth()
+  const [landing, setLanding] = useState<'today' | 'dashboard' | null>(null)
 
-  if (loading) {
+  useEffect(() => {
+    if (!user) return
+    void api.preferences().then((prefs) => setLanding(prefs.landing_page === 'dashboard' ? 'dashboard' : 'today')).catch(() => setLanding('today'))
+  }, [user])
+
+  if (loading || (user && landing == null)) {
     return (
       <div className="flex min-h-dvh items-center justify-center">
         <LoadingState label="Loading RigIT…" />
@@ -40,7 +49,16 @@ function ProtectedApp() {
     return <Navigate to="/login" replace />
   }
 
-  return <AppLayout />
+  return <AppLayout landing={landing ?? 'today'} />
+}
+
+function LandingRoute() {
+  const [landing, setLanding] = useState<'today' | 'dashboard' | null>(null)
+  useEffect(() => {
+    void api.preferences().then((prefs) => setLanding(prefs.landing_page === 'dashboard' ? 'dashboard' : 'today')).catch(() => setLanding('today'))
+  }, [])
+  if (landing == null) return <LoadingState label="Loading…" />
+  return landing === 'dashboard' ? <DashboardPage /> : <TodayPage />
 }
 
 function LoginRoute() {
@@ -63,7 +81,9 @@ export default function App() {
         <Route path="/forgot" element={<ForgotPasswordPage />} />
         <Route path="/reset" element={<ResetPasswordPage />} />
         <Route element={<ProtectedApp />}>
-          <Route path="/" element={<DashboardPage />} />
+          <Route path="/" element={<LandingRoute />} />
+          <Route path="/today" element={<TodayPage />} />
+          <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/tasks" element={<TasksPage />} />
           <Route path="/tasks/:id" element={<TaskDetailPage />} />
           <Route path="/knowledge" element={<KnowledgePage />} />

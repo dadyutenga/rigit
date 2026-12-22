@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/dadi/rigit/internal/database/sqlcdb"
-	"github.com/dadi/rigit/internal/httpx"
-	"github.com/dadi/rigit/internal/ids"
+	"github.com/dadyutenga/rigit/internal/database/sqlcdb"
+	"github.com/dadyutenga/rigit/internal/httpx"
+	"github.com/dadyutenga/rigit/internal/ids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -105,6 +105,7 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 			  AND (
 				search_vector @@ plainto_tsquery('english', $2)
 				OR name ILIKE '%' || $2 || '%'
+				OR coalesce(extracted_text, '') ILIKE '%' || $2 || '%'
 			  )
 			ORDER BY updated_at DESC
 			LIMIT 30`, user.ID, query, extension)
@@ -127,5 +128,60 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if kind == "" || kind == "journal" {
+		h.appendSearch(r, user.ID, &hits, `
+			SELECT id, to_char(entry_date, 'YYYY-MM-DD'), content, updated_at
+			FROM journal_entries
+			WHERE user_id = $1
+			  AND (to_tsvector('english', coalesce(content, '')) @@ plainto_tsquery('english', $2) OR content ILIKE '%' || $2 || '%')
+			ORDER BY updated_at DESC
+			LIMIT 20`, query, "journal")
+	}
+	if kind == "" || kind == "reading" {
+		h.appendSearch(r, user.ID, &hits, `
+			SELECT id, title, notes, updated_at
+			FROM reading_items
+			WHERE user_id = $1
+			  AND (
+			    to_tsvector('english', coalesce(title, '') || ' ' || coalesce(author, '') || ' ' || coalesce(notes, '')) @@ plainto_tsquery('english', $2)
+			    OR title ILIKE '%' || $2 || '%'
+			    OR coalesce(notes, '') ILIKE '%' || $2 || '%'
+			  )
+			ORDER BY updated_at DESC
+			LIMIT 20`, query, "reading")
+	}
+	if kind == "" || kind == "goal" {
+		h.appendSearch(r, user.ID, &hits, `
+			SELECT id, title, description, updated_at
+			FROM goals
+			WHERE user_id = $1
+			  AND (
+			    to_tsvector('english', coalesce(title, '') || ' ' || coalesce(description, '')) @@ plainto_tsquery('english', $2)
+			    OR title ILIKE '%' || $2 || '%'
+			  )
+			ORDER BY updated_at DESC
+			LIMIT 20`, query, "goal")
+	}
+
 	httpx.JSON(w, http.StatusOK, hits)
+}
+
+func (h *Handler) appendSearch(r *http.Request, userID pgtype.UUID, hits *[]searchHit, querySQL, query, kind string) {
+	rows, err := h.pool.Query(r.Context(), querySQL, userID, query)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id pgtype.UUID
+		var title string
+		var snippetText *string
+		var updated pgtype.Timestamptz
+		if err := rows.Scan(&id, &title, &snippetText, &updated); err != nil {
+			continue
+		}
+		*hits = append(*hits, searchHit{
+			ID: ids.String(id), Kind: kind, Title: title, Snippet: snippet(snippetText), UpdatedAt: TimeString(updated),
+		})
+	}
 }

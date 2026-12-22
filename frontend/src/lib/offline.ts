@@ -7,6 +7,10 @@ export type QueuedMutation = {
   path: string
   method: string
   body?: string
+  headers?: Record<string, string>
+  attempts?: number
+  status?: 'pending' | 'failed'
+  error?: string
   createdAt: number
 }
 
@@ -65,6 +69,15 @@ export async function listQueue(): Promise<QueuedMutation[]> {
 export async function removeQueued(id: string) {
   await withStore(QUEUE_STORE, 'readwrite', (store) => store.delete(id))
   window.dispatchEvent(new Event('rigit-offline-change'))
+}
+
+export async function updateQueued(item: QueuedMutation) {
+  await withStore(QUEUE_STORE, 'readwrite', (store) => store.put(item))
+  window.dispatchEvent(new Event('rigit-offline-change'))
+}
+
+export async function listFailed(): Promise<QueuedMutation[]> {
+  return (await listQueue()).filter((item) => item.status === 'failed')
 }
 
 export function isOffline() {

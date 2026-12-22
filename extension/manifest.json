@@ -9,5 +9,5 @@
   },
   "options_page": "options.html",
   "permissions": ["storage", "activeTab"],
-  "host_permissions": ["http://localhost:8088/*", "https://*/*", "http://*/*"]
+  "optional_host_permissions": ["http://*/*", "https://*/*"]
 }

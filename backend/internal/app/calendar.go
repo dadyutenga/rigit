@@ -6,10 +6,30 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dadi/rigit/internal/database/sqlcdb"
-	"github.com/dadi/rigit/internal/httpx"
+	"github.com/dadyutenga/rigit/internal/auth"
+	"github.com/dadyutenga/rigit/internal/database/sqlcdb"
+	"github.com/dadyutenga/rigit/internal/httpx"
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+func authUserOrFeed(h *Handler, w http.ResponseWriter, r *http.Request) (auth.User, bool) {
+	if user, ok := auth.UserFromContext(r.Context()); ok {
+		return user, true
+	}
+	token := strings.TrimSpace(r.URL.Query().Get("token"))
+	if token == "" {
+		httpx.Error(w, http.StatusUnauthorized, "unauthenticated", "Authentication required")
+		return auth.User{}, false
+	}
+	var user auth.User
+	err := h.pool.QueryRow(r.Context(), `
+		SELECT id, email FROM users WHERE calendar_feed_token_hash = $1`, auth.HashToken(token)).Scan(&user.ID, &user.Email)
+	if err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "unauthenticated", "Authentication required")
+		return auth.User{}, false
+	}
+	return user, true
+}
 
 func (h *Handler) Calendar(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(w, r)
@@ -47,7 +67,7 @@ func (h *Handler) Calendar(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) CalendarICS(w http.ResponseWriter, r *http.Request) {
-	user, ok := currentUser(w, r)
+	user, ok := authUserOrFeed(h, w, r)
 	if !ok {
 		return
 	}
@@ -66,6 +86,26 @@ func (h *Handler) CalendarICS(w http.ResponseWriter, r *http.Request) {
 		day := row.DueDate.Time.Format("20060102")
 		fmt.Fprintf(&b, "BEGIN:VEVENT\r\nUID:%s@rigit\r\nDTSTAMP:%s\r\nDTSTART;VALUE=DATE:%s\r\nSUMMARY:%s\r\nSTATUS:%s\r\nEND:VEVENT\r\n",
 			idsSafe(row.ID), stamp, day, icsEscape(row.Title), icsStatus(row.Status))
+	}
+	reminderRows, err := h.pool.Query(r.Context(), `
+		SELECT id, title, remind_at, created_at
+		FROM reminders
+		WHERE user_id = $1 AND is_done = FALSE
+		ORDER BY remind_at`, user.ID)
+	if err == nil {
+		defer reminderRows.Close()
+		for reminderRows.Next() {
+			var id pgtype.UUID
+			var title string
+			var remind, updated pgtype.Timestamptz
+			if err := reminderRows.Scan(&id, &title, &remind, &updated); err != nil {
+				continue
+			}
+			stamp := updated.Time.UTC().Format("20060102T150405Z")
+			start := remind.Time.UTC().Format("20060102T150405Z")
+			fmt.Fprintf(&b, "BEGIN:VEVENT\r\nUID:reminder-%s@rigit\r\nDTSTAMP:%s\r\nDTSTART:%s\r\nSUMMARY:%s\r\nEND:VEVENT\r\n",
+				idsSafe(id), stamp, start, icsEscape(title))
+		}
 	}
 	b.WriteString("END:VCALENDAR\r\n")
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")

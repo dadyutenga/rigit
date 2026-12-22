@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dadi/rigit/internal/httpx"
-	"github.com/dadi/rigit/internal/ids"
+	"github.com/dadyutenga/rigit/internal/httpx"
+	"github.com/dadyutenga/rigit/internal/ids"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -53,6 +53,11 @@ func (h *Handler) SaveJournal(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Date == "" {
 		req.Date = time.Now().Format("2006-01-02")
+	}
+	var currentUpdated pgtype.Timestamptz
+	_ = h.pool.QueryRow(r.Context(), `SELECT updated_at FROM journal_entries WHERE user_id = $1 AND entry_date = $2`, user.ID, req.Date).Scan(&currentUpdated)
+	if currentUpdated.Valid && !preconditionMatches(w, r, currentUpdated) {
+		return
 	}
 	var id pgtype.UUID
 	err := h.pool.QueryRow(r.Context(), `
@@ -388,9 +393,9 @@ func (h *Handler) ListReminders(w http.ResponseWriter, r *http.Request) {
 	}
 	dueOnly := r.URL.Query().Get("due") == "true"
 	rows, err := h.pool.Query(r.Context(), `
-		SELECT id, task_id, title, remind_at, is_done, created_at
+		SELECT id, task_id, title, remind_at, is_done, created_at, notified_at, snoozed_until, delivery_error
 		FROM reminders
-		WHERE user_id = $1 AND ($2 = FALSE OR (is_done = FALSE AND remind_at <= NOW()))
+		WHERE user_id = $1 AND ($2 = FALSE OR (is_done = FALSE AND COALESCE(snoozed_until, remind_at) <= NOW()))
 		ORDER BY remind_at`, user.ID, dueOnly)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not list reminders")
@@ -403,13 +408,15 @@ func (h *Handler) ListReminders(w http.ResponseWriter, r *http.Request) {
 		var title string
 		var remind pgtype.Timestamptz
 		var done bool
-		var created pgtype.Timestamptz
-		if err := rows.Scan(&id, &taskID, &title, &remind, &done, &created); err != nil {
+		var created, notified, snoozed pgtype.Timestamptz
+		var deliveryError *string
+		if err := rows.Scan(&id, &taskID, &title, &remind, &done, &created, &notified, &snoozed, &deliveryError); err != nil {
 			continue
 		}
 		out = append(out, map[string]any{
 			"id": ids.String(id), "task_id": ids.OptionalString(taskID), "title": title,
 			"remind_at": TimeString(remind), "is_done": done, "created_at": TimeString(created),
+			"notified_at": TimePtr(notified), "snoozed_until": TimePtr(snoozed), "delivery_error": deliveryError,
 		})
 	}
 	httpx.JSON(w, http.StatusOK, out)
@@ -437,7 +444,18 @@ func (h *Handler) CreateReminder(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "validation_error", "Title and remind_at are required")
 		return
 	}
-	taskID, _ := ids.Optional(req.TaskID)
+	taskID, err := ids.Optional(req.TaskID)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, "validation_error", "task_id is invalid")
+		return
+	}
+	if taskID.Valid {
+		var owned int
+		if err := h.pool.QueryRow(r.Context(), `SELECT 1 FROM tasks WHERE id = $1 AND user_id = $2`, taskID, user.ID).Scan(&owned); err != nil {
+			httpx.Error(w, http.StatusNotFound, "not_found", "Task not found")
+			return
+		}
+	}
 	var id pgtype.UUID
 	err = h.pool.QueryRow(r.Context(), `
 		INSERT INTO reminders (user_id, task_id, title, remind_at)
@@ -459,18 +477,44 @@ func (h *Handler) UpdateReminder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		IsDone *bool `json:"is_done"`
+		IsDone       *bool   `json:"is_done"`
+		SnoozeMinutes *int   `json:"snooze_minutes"`
+		SnoozedUntil *string `json:"snoozed_until"`
 	}
 	if err := httpx.DecodeJSON(r, &req); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid_json", "Request body must be valid JSON")
 		return
 	}
-	_, err := h.pool.Exec(r.Context(), `UPDATE reminders SET is_done = COALESCE($3, is_done) WHERE id = $1 AND user_id = $2`, id, user.ID, req.IsDone)
+	var snooze any
+	if req.SnoozeMinutes != nil && *req.SnoozeMinutes > 0 {
+		snooze = time.Now().UTC().Add(time.Duration(*req.SnoozeMinutes) * time.Minute)
+	} else if req.SnoozedUntil != nil && strings.TrimSpace(*req.SnoozedUntil) != "" {
+		parsed, err := time.Parse(time.RFC3339, *req.SnoozedUntil)
+		if err != nil {
+			httpx.Error(w, http.StatusBadRequest, "validation_error", "snoozed_until must be RFC3339")
+			return
+		}
+		snooze = parsed
+	}
+	_, err := h.pool.Exec(r.Context(), `
+		UPDATE reminders
+		SET is_done = COALESCE($3, is_done),
+		    snoozed_until = CASE WHEN $4 THEN $5 ELSE snoozed_until END,
+		    notified_at = CASE WHEN $4 THEN NULL ELSE notified_at END
+		WHERE id = $1 AND user_id = $2`, id, user.ID, req.IsDone, snooze != nil, snooze)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not update reminder")
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (h *Handler) DeleteReminder(w http.ResponseWriter, r *http.Request) {
+	h.deleteOwned(w, r, `DELETE FROM reminders WHERE id = $1 AND user_id = $2`)
+}
+
+func (h *Handler) DeleteGoal(w http.ResponseWriter, r *http.Request) {
+	h.deleteOwned(w, r, `DELETE FROM goals WHERE id = $1 AND user_id = $2`)
 }
 
 func (h *Handler) Trash(w http.ResponseWriter, r *http.Request) {

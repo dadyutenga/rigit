@@ -37,6 +37,8 @@ Its purpose is to provide one centralized environment for capturing thoughts, ma
 - Persistent sessions.
 - Password hashing.
 - Protected application routes.
+- First-boot setup requires `BOOTSTRAP_*` credentials or a setup token from `SETUP_TOKEN` or the server log.
+- API tokens expire and carry scopes such as `read`, `capture:write`, and `write`.
 
 ### Tasks
 
@@ -73,11 +75,24 @@ Its purpose is to provide one centralized environment for capturing thoughts, ma
 - Recently captured information.
 - Quick Capture.
 
+### Today
+
+- A focused Today view for overdue tasks, tasks due today, reminders, active goals, and the journal.
+- Today can be the landing page, or the dashboard can be selected in Settings.
+
 ### Search
 
 - Search task titles and descriptions.
 - Search knowledge titles and content.
+- Search files, including extracted text, plus journal entries, reading items, and goals.
 - Filter by content type and tags.
+- Open the command palette with Ctrl+K or Cmd+K for search, navigation, and quick actions.
+
+### Reminders and calendar
+
+- Reminder emails and an optional daily digest through Njiwa-Mail.
+- In-app due reminder banner with snooze and dismiss.
+- Tokenized `.ics` subscription links that can be rotated or revoked.
 
 ### Portability
 
@@ -127,6 +142,9 @@ Base path: `/api/v1`
 - `/tags`
 - `/search`
 - `/dashboard`
+- `/today`
+- `/preferences`
+- `/calendar.ics`
 - `/export`
 
 Use consistent JSON response structures and centralized error handling.
@@ -139,7 +157,8 @@ Use consistent JSON response structures and centralized error handling.
 - Secure authentication.
 - Input validation.
 - Database transactions.
-- Automated backups.
+- Automated backups of PostgreSQL and uploaded files, with restore confirmation.
+- Malware scanning only when `CLAMAV_ENABLED=true`, failing closed if the scanner is unreachable.
 - Structured application logging.
 - Data export.
 - Maintainable modular architecture.

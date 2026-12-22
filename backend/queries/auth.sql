@@ -4,15 +4,15 @@ SELECT COUNT(*) FROM users;
 -- name: CreateUser :one
 INSERT INTO users (email, password_hash)
 VALUES ($1, $2)
-RETURNING id, email, password_hash, created_at, updated_at;
+RETURNING id, email, password_hash, created_at, updated_at, timezone, daily_digest_enabled, daily_digest_time, reminder_emails_enabled, last_digest_sent_date, calendar_feed_token_hash, landing_page;
 
 -- name: GetUserByEmail :one
-SELECT id, email, password_hash, created_at, updated_at
+SELECT id, email, password_hash, created_at, updated_at, timezone, daily_digest_enabled, daily_digest_time, reminder_emails_enabled, last_digest_sent_date, calendar_feed_token_hash, landing_page
 FROM users
 WHERE email = $1;
 
 -- name: GetUserByID :one
-SELECT id, email, password_hash, created_at, updated_at
+SELECT id, email, password_hash, created_at, updated_at, timezone, daily_digest_enabled, daily_digest_time, reminder_emails_enabled, last_digest_sent_date, calendar_feed_token_hash, landing_page
 FROM users
 WHERE id = $1;
 

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dadi/rigit/internal/httpx"
+	"github.com/dadyutenga/rigit/internal/httpx"
 )
 
 func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {

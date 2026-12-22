@@ -6,7 +6,7 @@ type AuthContextValue = {
   loading: boolean
   needsSetup: boolean
   login: (email: string, password: string) => Promise<void>
-  setup: (email: string, password: string) => Promise<void>
+  setup: (email: string, password: string, setupToken: string) => Promise<void>
   logout: () => Promise<void>
 }
 
@@ -55,8 +55,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(next)
         setNeedsSetup(false)
       },
-      setup: async (email, password) => {
-        const next = await api.setup(email, password)
+      setup: async (email, password, setupToken) => {
+        const next = await api.setup(email, password, setupToken)
         setUser(next)
         setNeedsSetup(false)
       },

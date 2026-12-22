@@ -5,9 +5,11 @@ import { Card } from '@/components/ui/card'
 
 export function ArchivePage() {
   const [data, setData] = useState<ArchiveData | null>(null)
+  const [offset, setOffset] = useState(0)
 
-  async function load() {
-    setData(await api.archive())
+  async function load(nextOffset = offset) {
+    setData(await api.archive(nextOffset))
+    setOffset(nextOffset)
   }
 
   useEffect(() => {
@@ -27,8 +29,8 @@ export function ArchivePage() {
           <Row
             key={task.id}
             title={task.title}
-            onRestore={() => api.restoreTask(task.id).then(load)}
-            onDelete={() => api.deleteTask(task.id).then(load)}
+            onRestore={() => api.restoreTask(task.id).then(() => load())}
+            onDelete={() => api.deleteTask(task.id).then(() => load())}
           />
         ))}
       </Section>
@@ -37,8 +39,8 @@ export function ArchivePage() {
           <Row
             key={item.id}
             title={item.title}
-            onRestore={() => api.restoreKnowledge(item.id).then(load)}
-            onDelete={() => api.deleteKnowledge(item.id).then(load)}
+            onRestore={() => api.restoreKnowledge(item.id).then(() => load())}
+            onDelete={() => api.deleteKnowledge(item.id).then(() => load())}
           />
         ))}
       </Section>
@@ -47,11 +49,19 @@ export function ArchivePage() {
           <Row
             key={project.id}
             title={project.name}
-            onRestore={() => api.restoreProject(project.id).then(load)}
-            onDelete={() => api.deleteProject(project.id).then(load)}
+            onRestore={() => api.restoreProject(project.id).then(() => load())}
+            onDelete={() => api.deleteProject(project.id).then(() => load())}
           />
         ))}
       </Section>
+      <div className="flex gap-2">
+        <Button variant="outline" disabled={offset === 0} onClick={() => void load(Math.max(0, offset - (data.limit ?? 50)))}>
+          Previous
+        </Button>
+        <Button variant="outline" disabled={data.next_offset == null} onClick={() => void load(data.next_offset ?? offset)}>
+          Next
+        </Button>
+      </div>
     </div>
   )
 }

@@ -47,10 +47,11 @@ var extensionMIME = map[string]string{
 
 type fileScanner struct {
 	clamdAddr string
+	enabled   bool
 }
 
-func newFileScanner(clamdAddr string) *fileScanner {
-	return &fileScanner{clamdAddr: strings.TrimSpace(clamdAddr)}
+func newFileScanner(clamdAddr string, enabled bool) *fileScanner {
+	return &fileScanner{clamdAddr: strings.TrimSpace(clamdAddr), enabled: enabled}
 }
 
 func sanitizeFilename(name string) string {
@@ -281,8 +282,11 @@ func contentDisposition(inline bool, name string) string {
 }
 
 func (s *fileScanner) scan(data []byte) error {
-	if s == nil || s.clamdAddr == "" {
+	if s == nil || !s.enabled {
 		return nil
+	}
+	if s.clamdAddr == "" {
+		return fmt.Errorf("malware scanner is unavailable")
 	}
 	conn, err := net.DialTimeout("tcp", s.clamdAddr, 3*time.Second)
 	if err != nil {

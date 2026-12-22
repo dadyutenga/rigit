@@ -12,19 +12,27 @@ import (
 )
 
 const createAPIToken = `-- name: CreateAPIToken :one
-INSERT INTO api_tokens (user_id, name, token_hash)
-VALUES ($1, $2, $3)
-RETURNING id, user_id, name, token_hash, created_at, last_used_at
+INSERT INTO api_tokens (user_id, name, token_hash, expires_at, scopes)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, user_id, name, token_hash, created_at, last_used_at, expires_at, scopes
 `
 
 type CreateAPITokenParams struct {
-	UserID    pgtype.UUID `json:"user_id"`
-	Name      string      `json:"name"`
-	TokenHash string      `json:"token_hash"`
+	UserID    pgtype.UUID        `json:"user_id"`
+	Name      string             `json:"name"`
+	TokenHash string             `json:"token_hash"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+	Scopes    []string           `json:"scopes"`
 }
 
 func (q *Queries) CreateAPIToken(ctx context.Context, arg CreateAPITokenParams) (ApiToken, error) {
-	row := q.db.QueryRow(ctx, createAPIToken, arg.UserID, arg.Name, arg.TokenHash)
+	row := q.db.QueryRow(ctx, createAPIToken,
+		arg.UserID,
+		arg.Name,
+		arg.TokenHash,
+		arg.ExpiresAt,
+		arg.Scopes,
+	)
 	var i ApiToken
 	err := row.Scan(
 		&i.ID,
@@ -33,6 +41,8 @@ func (q *Queries) CreateAPIToken(ctx context.Context, arg CreateAPITokenParams) 
 		&i.TokenHash,
 		&i.CreatedAt,
 		&i.LastUsedAt,
+		&i.ExpiresAt,
+		&i.Scopes,
 	)
 	return i, err
 }
@@ -60,6 +70,8 @@ SELECT
     t.token_hash,
     t.created_at,
     t.last_used_at,
+    t.expires_at,
+    t.scopes,
     u.email
 FROM api_tokens t
 JOIN users u ON u.id = t.user_id
@@ -73,6 +85,8 @@ type GetAPITokenByHashRow struct {
 	TokenHash  string             `json:"token_hash"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	LastUsedAt pgtype.Timestamptz `json:"last_used_at"`
+	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
+	Scopes     []string           `json:"scopes"`
 	Email      string             `json:"email"`
 }
 
@@ -86,13 +100,15 @@ func (q *Queries) GetAPITokenByHash(ctx context.Context, tokenHash string) (GetA
 		&i.TokenHash,
 		&i.CreatedAt,
 		&i.LastUsedAt,
+		&i.ExpiresAt,
+		&i.Scopes,
 		&i.Email,
 	)
 	return i, err
 }
 
 const listAPITokens = `-- name: ListAPITokens :many
-SELECT id, user_id, name, created_at, last_used_at
+SELECT id, user_id, name, created_at, last_used_at, expires_at, scopes
 FROM api_tokens
 WHERE user_id = $1
 ORDER BY created_at DESC
@@ -104,6 +120,8 @@ type ListAPITokensRow struct {
 	Name       string             `json:"name"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	LastUsedAt pgtype.Timestamptz `json:"last_used_at"`
+	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
+	Scopes     []string           `json:"scopes"`
 }
 
 func (q *Queries) ListAPITokens(ctx context.Context, userID pgtype.UUID) ([]ListAPITokensRow, error) {
@@ -121,6 +139,8 @@ func (q *Queries) ListAPITokens(ctx context.Context, userID pgtype.UUID) ([]List
 			&i.Name,
 			&i.CreatedAt,
 			&i.LastUsedAt,
+			&i.ExpiresAt,
+			&i.Scopes,
 		); err != nil {
 			return nil, err
 		}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, downloadExport, type Analytics, type ApiToken, type StorageStatus, type Tag } from '@/lib/api'
+import { api, downloadExport, type Analytics, type ApiToken, type Preferences, type StorageStatus, type Tag } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -14,12 +14,17 @@ export function SettingsPage() {
   const [analytics, setAnalytics] = useState<Analytics | null>(null)
   const [storage, setStorage] = useState<StorageStatus | null>(null)
   const [importMessage, setImportMessage] = useState('')
+  const [prefs, setPrefs] = useState<Preferences | null>(null)
+  const [prefsMessage, setPrefsMessage] = useState('')
+  const [calendarUrl, setCalendarUrl] = useState('')
+  const [tokenScopes, setTokenScopes] = useState('read,capture:write')
 
   useEffect(() => {
     void api.listTags().then(setTags)
     void api.listTokens().then(setTokens)
     void api.analytics().then(setAnalytics)
     void api.storage().then(setStorage)
+    void api.preferences().then(setPrefs)
   }, [])
 
   function chooseTheme(next: ThemeId) {
@@ -28,7 +33,10 @@ export function SettingsPage() {
   }
 
   async function createToken() {
-    const token = await api.createToken(tokenName)
+    const token = await api.createToken(
+      tokenName,
+      tokenScopes.split(',').map((item) => item.trim()).filter(Boolean),
+    )
     setCreatedToken(token.token ?? '')
     setTokens(await api.listTokens())
   }
@@ -60,6 +68,113 @@ export function SettingsPage() {
             </button>
           ))}
         </div>
+      </Card>
+      <Card className="space-y-3">
+        <h2>Notifications</h2>
+        {prefs ? (
+          <div className="space-y-3 text-sm">
+            <label className="block space-y-1">
+              <span>Timezone</span>
+              <Input value={prefs.timezone} onChange={(event) => setPrefs({ ...prefs, timezone: event.target.value })} />
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={prefs.reminder_emails_enabled}
+                onChange={(event) => setPrefs({ ...prefs, reminder_emails_enabled: event.target.checked })}
+              />
+              Email reminders
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={prefs.daily_digest_enabled}
+                onChange={(event) => setPrefs({ ...prefs, daily_digest_enabled: event.target.checked })}
+              />
+              Daily digest
+            </label>
+            <label className="block space-y-1">
+              <span>Digest time</span>
+              <Input value={prefs.daily_digest_time} onChange={(event) => setPrefs({ ...prefs, daily_digest_time: event.target.value })} />
+            </label>
+            <label className="block space-y-1">
+              <span>Landing page</span>
+              <select
+                className="w-full"
+                value={prefs.landing_page}
+                onChange={(event) => setPrefs({ ...prefs, landing_page: event.target.value })}
+              >
+                <option value="today">Today</option>
+                <option value="dashboard">Dashboard</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                onClick={() =>
+                  void api
+                    .savePreferences(prefs)
+                    .then((next) => {
+                      setPrefs(next)
+                      setPrefsMessage('Preferences saved.')
+                    })
+                    .catch((err: Error) => setPrefsMessage(err.message))
+                }
+              >
+                Save notifications
+              </Button>
+              <Button variant="outline" onClick={() => void api.testDigest().then(() => setPrefsMessage('Test digest sent.')).catch((err: Error) => setPrefsMessage(err.message))}>
+                Send test digest
+              </Button>
+            </div>
+            {prefsMessage ? <p className="text-muted">{prefsMessage}</p> : null}
+          </div>
+        ) : (
+          <p className="text-sm text-muted">Loading notification preferences…</p>
+        )}
+      </Card>
+      <Card className="space-y-3">
+        <h2>Calendar subscription</h2>
+        <p className="text-sm text-muted">
+          {prefs?.calendar_feed_configured ? 'A subscription link is active.' : 'No subscription link yet.'}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            onClick={() =>
+              void api.rotateCalendarFeed().then((result) => {
+                const url = `${window.location.origin}/api/v1/calendar.ics?token=${result.token}`
+                setCalendarUrl(url)
+                void navigator.clipboard.writeText(url)
+                setPrefs((current) => (current ? { ...current, calendar_feed_configured: true } : current))
+              })
+            }
+          >
+            Copy calendar subscription URL
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() =>
+              void api.rotateCalendarFeed().then((result) => {
+                setCalendarUrl(`${window.location.origin}/api/v1/calendar.ics?token=${result.token}`)
+                setPrefs((current) => (current ? { ...current, calendar_feed_configured: true } : current))
+              })
+            }
+          >
+            Rotate link
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() =>
+              void api.revokeCalendarFeed().then(() => {
+                setCalendarUrl('')
+                setPrefs((current) => (current ? { ...current, calendar_feed_configured: false } : current))
+              })
+            }
+          >
+            Revoke link
+          </Button>
+        </div>
+        {calendarUrl ? <p className="break-all text-xs">{calendarUrl}</p> : null}
       </Card>
       <Card className="space-y-3">
         <h2>Export</h2>
@@ -144,13 +259,18 @@ export function SettingsPage() {
         <p className="text-sm text-muted">Create a token, then paste it into the RigIT extension options. The raw token is shown only once.</p>
         <div className="flex gap-2">
           <Input value={tokenName} onChange={(event) => setTokenName(event.target.value)} />
+          <Input value={tokenScopes} onChange={(event) => setTokenScopes(event.target.value)} aria-label="Token scopes" />
           <Button onClick={() => void createToken()}>Create token</Button>
         </div>
         {createdToken ? <p className="break-all rounded-md border border-border p-3 text-xs">{createdToken}</p> : null}
         <ul className="space-y-2 text-sm">
           {tokens.map((token) => (
             <li key={token.id} className="flex items-center justify-between">
-              <span>{token.name}</span>
+              <span>
+                {token.name}
+                {token.scopes?.length ? ` · ${token.scopes.join(', ')}` : ''}
+                {token.expires_at ? ` · expires ${token.expires_at.slice(0, 10)}` : ''}
+              </span>
               <Button size="sm" variant="ghost" onClick={() => void api.deleteToken(token.id).then(() => api.listTokens().then(setTokens))}>
                 Revoke
               </Button>

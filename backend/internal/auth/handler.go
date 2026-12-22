@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/dadi/rigit/internal/httpx"
+	"github.com/dadyutenga/rigit/internal/httpx"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -22,8 +22,9 @@ func NewHandler(service *Service, cookies CookieConfig, limiter *RateLimiter) *H
 }
 
 type credentialsRequest struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+	Email      string `json:"email"`
+	Password   string `json:"password"`
+	SetupToken string `json:"setup_token"`
 }
 
 type forgotPasswordRequest struct {
@@ -67,6 +68,11 @@ func (h *Handler) Setup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !h.service.SetupTokenMatches(req.SetupToken) {
+		httpx.Error(w, http.StatusForbidden, "setup_token_required", "A valid setup token is required")
+		return
+	}
+
 	user, err := h.service.CreateOwner(r.Context(), req.Email, req.Password)
 	if err != nil {
 		switch {
@@ -89,7 +95,7 @@ func (h *Handler) Setup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
-	if !h.limiter.Allow(ClientIP(r)) {
+	if h.limiter.Limited(ClientIP(r)) {
 		httpx.Error(w, http.StatusTooManyRequests, "rate_limited", "Too many login attempts. Try again later.")
 		return
 	}
@@ -102,6 +108,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 
 	if err := h.issueSession(w, r, req.Email, req.Password); err != nil {
 		if errors.Is(err, ErrInvalidCredentials) {
+			h.limiter.Fail(ClientIP(r))
 			httpx.Error(w, http.StatusUnauthorized, "invalid_credentials", "Email or password is incorrect")
 			return
 		}

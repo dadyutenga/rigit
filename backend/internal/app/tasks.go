@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/dadi/rigit/internal/database/sqlcdb"
-	"github.com/dadi/rigit/internal/httpx"
-	"github.com/dadi/rigit/internal/ids"
+	"github.com/dadyutenga/rigit/internal/database/sqlcdb"
+	"github.com/dadyutenga/rigit/internal/httpx"
+	"github.com/dadyutenga/rigit/internal/ids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -170,6 +170,17 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "validation_error", "One or more tags are invalid")
 		return
 	}
+	if req.ParentID != nil && strings.TrimSpace(*req.ParentID) != "" {
+		parentID, err := ids.Parse(*req.ParentID)
+		if err != nil {
+			httpx.Error(w, http.StatusBadRequest, "validation_error", "parent_id is invalid")
+			return
+		}
+		if _, err := h.q.GetTask(r.Context(), sqlcdb.GetTaskParams{ID: parentID, UserID: user.ID}); err != nil {
+			notFoundOrError(w, err, "Parent task not found", "Could not validate parent task")
+			return
+		}
+	}
 
 	tx, err := h.pool.Begin(r.Context())
 	if err != nil {
@@ -293,6 +304,40 @@ func (h *Handler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 		params.DueDate = due
 	}
 
+	previous, err := h.q.GetTask(r.Context(), sqlcdb.GetTaskParams{ID: id, UserID: user.ID})
+	if err != nil {
+		notFoundOrError(w, err, "Task not found", "Could not update task")
+		return
+	}
+	if !preconditionMatches(w, r, previous.UpdatedAt) {
+		return
+	}
+	if req.ParentID != nil && strings.TrimSpace(*req.ParentID) != "" {
+		parentID, err := ids.Parse(*req.ParentID)
+		if err != nil {
+			httpx.Error(w, http.StatusBadRequest, "validation_error", "parent_id is invalid")
+			return
+		}
+		if _, err := h.q.GetTask(r.Context(), sqlcdb.GetTaskParams{ID: parentID, UserID: user.ID}); err != nil {
+			notFoundOrError(w, err, "Parent task not found", "Could not validate parent task")
+			return
+		}
+	}
+	if req.Recurrence != nil && !validStatus(*req.Recurrence, "none", "daily", "weekly", "monthly", "custom") {
+		httpx.Error(w, http.StatusBadRequest, "validation_error", "Recurrence is invalid")
+		return
+	}
+	if req.Recurrence != nil && *req.Recurrence == "custom" {
+		rule := ""
+		if req.RecurrenceRule != nil {
+			rule = *req.RecurrenceRule
+		}
+		if _, _, err := parseCustomRule(rule); err != nil {
+			httpx.Error(w, http.StatusBadRequest, "validation_error", "Custom recurrence needs every:N:days, every:N:weeks, or every:N:months")
+			return
+		}
+	}
+
 	tx, err := h.pool.Begin(r.Context())
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "internal_error", "Could not update task")
@@ -327,7 +372,7 @@ func (h *Handler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.applyTaskMeta(r, user.ID, row.ID, req)
-	if req.Status != nil && *req.Status == "done" {
+	if req.Status != nil && *req.Status == "done" && previous.Status != "done" {
 		h.spawnRecurrence(r, user.ID, row.ID)
 		h.logTaskEvent(r, user.ID, row.ID, "completed", row.Title)
 	} else if req.Status != nil {

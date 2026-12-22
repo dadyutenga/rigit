@@ -5,6 +5,7 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 
 export function GoalsPage() {
   const [goals, setGoals] = useState<Goal[]>([])
@@ -12,6 +13,7 @@ export function GoalsPage() {
   const [description, setDescription] = useState('')
   const [target, setTarget] = useState('')
   const [milestone, setMilestone] = useState<Record<string, string>>({})
+  const [pendingDelete, setPendingDelete] = useState<Goal | null>(null)
 
   async function load() {
     setGoals(await api.listGoals())
@@ -63,9 +65,14 @@ export function GoalsPage() {
                 {goal.target_date ? `, ${goal.target_date}` : ''}
               </p>
             </div>
-            <Button size="sm" variant="outline" onClick={() => void api.updateGoal(goal.id, { status: goal.status === 'completed' ? 'active' : 'completed' }).then(load)}>
-              {goal.status === 'completed' ? 'Reopen' : 'Complete'}
-            </Button>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={() => void api.updateGoal(goal.id, { status: goal.status === 'completed' ? 'active' : 'completed' }).then(load)}>
+                {goal.status === 'completed' ? 'Reopen' : 'Complete'}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setPendingDelete(goal)}>
+                Delete
+              </Button>
+            </div>
           </div>
           {goal.description ? <p className="text-sm">{goal.description}</p> : null}
           <ul className="space-y-2 text-sm">
@@ -97,6 +104,19 @@ export function GoalsPage() {
           </form>
         </Card>
       ))}
+      {pendingDelete ? (
+        <ConfirmDialog
+          title="Delete goal"
+          body={`Delete “${pendingDelete.title}” and its milestones?`}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            void api.deleteGoal(pendingDelete.id).then(() => {
+              setPendingDelete(null)
+              return load()
+            })
+          }}
+        />
+      ) : null}
     </div>
   )
 }

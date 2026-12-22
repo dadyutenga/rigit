@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '@/lib/api'
+import { todayISO } from '@/lib/dates'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -37,7 +38,7 @@ export function QuickCapture({
       if (type === 'task') {
         await api.createTask({ title, description: content || null })
       } else if (type === 'journal') {
-        const today = new Date().toISOString().slice(0, 10)
+        const today = todayISO()
         const existing = await api.getJournal(today)
         await api.saveJournal(today, [existing.content, title, content].filter(Boolean).join('\n\n'))
       } else {
