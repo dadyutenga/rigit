@@ -172,14 +172,14 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
               : 'Open a folder, then upload files into it.'}
           </p>
         </div>
-        <label className="inline-flex h-9 cursor-pointer items-center bg-accent px-3 text-sm font-semibold text-accent-foreground hover:opacity-90">
+        <label className="inline-flex h-9 cursor-pointer items-center rounded-md bg-accent px-3 text-sm font-semibold text-accent-foreground shadow-sm hover:opacity-90">
           {uploading ? 'Uploading…' : currentFolder ? `Upload to ${currentFolder.name}` : 'Upload files'}
           <input className="hidden" type="file" multiple disabled={uploading} onChange={(event) => event.target.files && void upload(event.target.files)} />
         </label>
       </div>
 
       <div
-        className={`border border-dashed p-4 text-sm ${dragging ? 'border-foreground bg-selected' : 'border-border'}`}
+        className={`rounded-lg border border-dashed bg-card p-4 text-sm ${dragging ? 'border-accent bg-selected' : 'border-border'}`}
         onDragOver={(event) => {
           event.preventDefault()
           setDragging(true)
@@ -202,7 +202,7 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
       {error ? <p className="text-sm text-danger">{error}</p> : null}
 
       <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Folder path">
-        <button type="button" className={!folderId ? 'font-medium underline underline-offset-4' : 'text-muted hover:text-foreground'} onClick={() => setFolderId('')}>
+        <button type="button" className={!folderId ? 'font-medium text-accent' : 'text-muted hover:text-foreground'} onClick={() => setFolderId('')}>
           All files
         </button>
         {crumbs.map((folder) => (
@@ -210,7 +210,7 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
             <span className="text-muted">/</span>
             <button
               type="button"
-              className={folder.id === folderId ? 'font-medium underline underline-offset-4' : 'text-muted hover:text-foreground'}
+              className={folder.id === folderId ? 'font-medium text-accent' : 'text-muted hover:text-foreground'}
               onClick={() => setFolderId(folder.id)}
             >
               {folder.name}
@@ -280,7 +280,7 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
                 <button
                   key={folder.id}
                   type="button"
-                  className="folder-tile flex items-center gap-3 border border-border bg-card px-4 py-3 text-left"
+                  className="folder-tile flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3 text-left shadow-sm"
                   onClick={() => setFolderId(folder.id)}
                 >
                   <FolderIcon className="size-5 text-muted" aria-hidden="true" />
@@ -296,7 +296,7 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
             {files.map((file) => (
               <article key={file.id} className="file-tile min-w-0">
                 <FilePreview file={file} text={snippets[file.id]} onOpen={() => void openFile(file)} />
-                <button type="button" className="mt-3 block max-w-full truncate text-left font-medium underline underline-offset-4" onClick={() => void openFile(file)}>
+                <button type="button" className="mt-3 block max-w-full truncate text-left font-medium text-accent" onClick={() => void openFile(file)}>
                   {file.name}
                 </button>
                 <p className="mt-1 text-xs text-muted">
@@ -304,7 +304,7 @@ export function LibraryPage({ mediaOnly = false }: { mediaOnly?: boolean }) {
                   {file.extension || 'file'}, {formatSize(file.size_bytes)}, {new Date(file.created_at).toLocaleDateString()}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-3">
-                  <a className="text-sm underline underline-offset-4" href={`/api/v1/files/${file.id}/download`}>
+                  <a className="text-sm" href={`/api/v1/files/${file.id}/download`}>
                     Download
                   </a>
                   <button type="button" className="text-sm text-muted hover:text-foreground" onClick={() => void api.updateFile(file.id, { is_pinned: !file.is_pinned }).then(load)}>
@@ -473,14 +473,14 @@ function FilePreview({ file, text, onOpen }: { file: LibraryFile; text?: string;
   if (text?.trim()) {
     return (
       <button type="button" className={`${frame} items-start overflow-hidden p-0 text-left`} onClick={onOpen}>
-        <pre className="h-full w-full overflow-hidden whitespace-pre-wrap p-4 font-serif text-base leading-relaxed text-foreground">{text}</pre>
+        <pre className="h-full w-full overflow-hidden whitespace-pre-wrap p-4 font-sans text-base leading-relaxed text-foreground">{text}</pre>
       </button>
     )
   }
 
   return (
     <button type="button" className={frame} onClick={onOpen}>
-      <span className="font-serif text-3xl text-muted">{file.extension || 'file'}</span>
+      <span className="text-3xl font-semibold text-muted">{file.extension || 'file'}</span>
     </button>
   )
 }

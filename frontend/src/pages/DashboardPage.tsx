@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api, type DashboardData, type RecommendationData } from '@/lib/api'
 import { todayISO, formatDate } from '@/lib/dates'
+import { Box, OverviewPage } from '@/components/stripe/views'
 import { Button } from '@/components/ui/button'
 import { LoadingState } from '@/components/LoadingState'
 
@@ -54,9 +55,8 @@ export function DashboardPage() {
   if (!data) return <LoadingState label="Opening today…" />
 
   return (
-    <div className="max-w-3xl">
-      <h1>Today</h1>
-      <form className="mt-8" onSubmit={onSubmit}>
+    <OverviewPage title="Dashboard" description="Capture a line, then review what is due.">
+      <form onSubmit={onSubmit}>
         <label className="sr-only" htmlFor="write-line">
           Write it down
         </label>
@@ -82,12 +82,12 @@ export function DashboardPage() {
         {error ? <p className="mt-2 text-sm text-danger">{error}</p> : null}
       </form>
 
-      <section className="mt-12">
+      <Box>
         <h2>Due today</h2>
         <TaskList tasks={data.today_tasks} empty="Nothing is due today. Write a task above if something should be." />
-      </section>
+      </Box>
 
-      <section className="mt-10">
+      <Box>
         <h2>Overdue</h2>
         {data.overdue_tasks.length === 0 ? (
           <p className="mt-3 text-muted">Nothing is overdue.</p>
@@ -101,10 +101,10 @@ export function DashboardPage() {
             ))}
           </ul>
         )}
-      </section>
+      </Box>
 
       {suggestions && suggestions.next_actions.length > 0 ? (
-        <section className="mt-10">
+        <Box>
           <h2>Worth doing next</h2>
           <ul className="mt-3 space-y-2">
             {suggestions.next_actions.map((task) => (
@@ -113,10 +113,10 @@ export function DashboardPage() {
               </li>
             ))}
           </ul>
-        </section>
+        </Box>
       ) : null}
 
-      <section className="mt-10">
+      <Box>
         <h2>Recently kept</h2>
         {data.recent_items.length === 0 ? (
           <p className="mt-3">
@@ -133,10 +133,10 @@ export function DashboardPage() {
             ))}
           </ul>
         )}
-      </section>
+      </Box>
 
       {data.active_projects.length > 0 ? (
-        <section className="mt-10">
+        <Box>
           <h2>Open projects</h2>
           <ul className="mt-3">
             {data.active_projects.map((project) => (
@@ -145,9 +145,9 @@ export function DashboardPage() {
               </li>
             ))}
           </ul>
-        </section>
+        </Box>
       ) : null}
-    </div>
+    </OverviewPage>
   )
 }
 

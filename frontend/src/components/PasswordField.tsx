@@ -36,11 +36,11 @@ export function PasswordField({
           onChange={(event) => onChange(event.target.value)}
           minLength={minLength}
           required={required}
-          className="pr-8"
+          className="pr-10"
         />
         <button
           type="button"
-          className="absolute right-0 top-1/2 -translate-y-1/2 text-muted hover:text-foreground"
+          className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-foreground"
           onClick={() => setVisible((current) => !current)}
           aria-label={visible ? 'Hide password' : 'Show password'}
         >

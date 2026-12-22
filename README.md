@@ -1,6 +1,6 @@
 # RigIT
 
-Self-hosted personal productivity and knowledge management.
+Self-hosted personal productivity and knowledge management. The web app uses a Stripe-style interface: a full-page workspace, a sign-in card, settings, badges, banners, and light or dark appearance.
 
 ## Quick start
 

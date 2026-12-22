@@ -98,7 +98,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 px-4 pt-24" onClick={onClose}>
       <div
-        className="w-full max-w-xl border border-border bg-card p-3 shadow-lg"
+        className="w-full max-w-xl rounded-lg border border-border bg-card p-3 shadow-lg"
         role="dialog"
         aria-label="Command palette"
         onClick={(event) => event.stopPropagation()}
@@ -109,7 +109,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search or jump"
           aria-label="Command palette search"
-          className="h-10 w-full border-0 border-b border-border bg-transparent text-sm outline-none"
+          className="h-10 w-full rounded-md border border-[color:var(--color-input-border)] bg-background px-3 text-sm outline-none focus:border-accent"
           onKeyDown={(event) => {
             if (event.key === 'Escape') onClose()
             if (event.key === 'ArrowDown') {
@@ -131,7 +131,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             <li key={row.key}>
               <button
                 type="button"
-                className={`flex w-full items-center justify-between px-2 py-2 text-left text-sm ${index === active ? 'bg-background' : ''}`}
+                className={`flex w-full items-center justify-between rounded-md px-2 py-2 text-left text-sm ${index === active ? 'bg-selected text-accent' : ''}`}
                 onMouseEnter={() => setActive(index)}
                 onClick={() => choose(index)}
               >

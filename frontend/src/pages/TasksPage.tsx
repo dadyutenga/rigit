@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, type Project, type Tag, type Task } from '@/lib/api'
 import { formatDate, todayISO } from '@/lib/dates'
+import { OverviewPage, Select, Tabs } from '@/components/stripe/views'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -69,30 +70,17 @@ export function TasksPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1>Tasks</h1>
-          <p className="mt-1 text-sm text-muted">Work you still need to finish.</p>
-        </div>
-        <div className="flex gap-2">
-          {[
-            ['all', 'All'],
-            ['today', 'Today'],
-            ['upcoming', 'Upcoming'],
-            ['board', 'Board'],
-          ].map(([item, label]) => (
-            <Button
-              key={item}
-              size="sm"
-              variant={view === item ? 'selected' : 'outline'}
-              onClick={() => setParams(item === 'all' ? {} : { view: item })}
-            >
-              {label}
-            </Button>
-          ))}
-        </div>
-      </div>
+    <OverviewPage title="Tasks" description="Work you still need to finish.">
+      <Tabs
+        value={view}
+        onChange={(item) => setParams(item === 'all' ? {} : { view: item })}
+        tabs={[
+          { id: 'all', label: 'All' },
+          { id: 'today', label: 'Today' },
+          { id: 'upcoming', label: 'Upcoming' },
+          { id: 'board', label: 'Board' },
+        ]}
+      />
 
       <Card>
         <form className="grid gap-3 md:grid-cols-2" onSubmit={onCreate}>
@@ -106,23 +94,23 @@ export function TasksPage() {
           </div>
           <div className="space-y-1">
             <Label htmlFor="task-priority">Priority</Label>
-            <select id="task-priority" className="w-full" value={priority} onChange={(event) => setPriority(event.target.value)}>
+            <Select id="task-priority" value={priority} onChange={(event) => setPriority(event.target.value)}>
               <option value="low">Low</option>
               <option value="medium">Medium</option>
               <option value="high">High</option>
               <option value="urgent">Urgent</option>
-            </select>
+            </Select>
           </div>
           <div className="space-y-1">
             <Label htmlFor="task-project">Project</Label>
-            <select id="task-project" className="w-full" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
+            <Select id="task-project" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
               <option value="">No project</option>
               {projects.map((project) => (
                 <option key={project.id} value={project.id}>
                   {project.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <div className="space-y-1 md:col-span-2">
             <Label htmlFor="task-description">Description</Label>
@@ -193,6 +181,6 @@ export function TasksPage() {
         ))}
       </div>
       )}
-    </div>
+    </OverviewPage>
   )
 }

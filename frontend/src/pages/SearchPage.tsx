@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, type SearchHit, type Tag } from '@/lib/api'
+import { OverviewPage, SearchField, Select } from '@/components/stripe/views'
 import { Card } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
 export function SearchPage() {
@@ -36,19 +36,17 @@ export function SearchPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1>Search</h1>
-        <p className="mt-1 text-sm">Find notes, files, tasks, journal entries, reading, and goals. Ctrl+K opens the command palette.</p>
-      </div>
+    <OverviewPage title="Search" description="Find notes, files, tasks, journal entries, reading, and goals. Ctrl+K opens the command palette.">
       <div className="grid gap-3 md:grid-cols-3">
-        <div className="space-y-1">
-          <Label htmlFor="search-query">Query</Label>
-          <Input id="search-query" value={q} onChange={(event) => setParams({ q: event.target.value, type, tag_id: tagId })} />
-        </div>
+        <SearchField
+          id="search-query"
+          label="Query"
+          value={q}
+          onChange={(value) => setParams({ q: value, type, tag_id: tagId })}
+        />
         <div className="space-y-1">
           <Label htmlFor="search-type">Type</Label>
-        <select id="search-type" className="w-full" value={type} onChange={(event) => setParams({ q, type: event.target.value, tag_id: tagId })}>
+        <Select id="search-type" value={type} onChange={(event) => setParams({ q, type: event.target.value, tag_id: tagId })}>
           <option value="">All types</option>
           <option value="task">Tasks</option>
           <option value="note">Notes</option>
@@ -62,18 +60,18 @@ export function SearchPage() {
           <option value="quote">Quotes</option>
           <option value="book">Books</option>
           <option value="paper">Papers</option>
-        </select>
+        </Select>
         </div>
         <div className="space-y-1">
           <Label htmlFor="search-tag">Tag</Label>
-        <select id="search-tag" className="w-full" value={tagId} onChange={(event) => setParams({ q, type, tag_id: event.target.value })}>
+        <Select id="search-tag" value={tagId} onChange={(event) => setParams({ q, type, tag_id: event.target.value })}>
           <option value="">All tags</option>
           {tags.map((tag) => (
             <option key={tag.id} value={tag.id}>
               {tag.name}
             </option>
           ))}
-        </select>
+        </Select>
         </div>
       </div>
       <div className="space-y-3">
@@ -90,6 +88,6 @@ export function SearchPage() {
           </Card>
         ))}
       </div>
-    </div>
+    </OverviewPage>
   )
 }

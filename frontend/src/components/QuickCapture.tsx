@@ -63,16 +63,9 @@ export function QuickCapture({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="fixed right-4 bottom-20 z-20 bg-accent px-3 py-2 text-sm font-semibold text-accent-foreground md:hidden"
-      >
-        Write
-      </button>
       {open ? (
-        <div className="fixed inset-0 z-30 flex items-end justify-center bg-[#1c2824cc] p-4 md:items-center">
-          <form onSubmit={onSubmit} className="w-full max-w-xl bg-card p-6">
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-[#0a2540cc] p-4 md:items-center">
+          <form onSubmit={onSubmit} className="w-full max-w-xl rounded-lg border border-border bg-card p-6 shadow-lg">
             <div className="mb-4 flex items-baseline justify-between gap-4">
               <h2>Write it down</h2>
               <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>

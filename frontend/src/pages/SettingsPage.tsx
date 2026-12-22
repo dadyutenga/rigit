@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, downloadExport, type Analytics, type ApiToken, type Preferences, type StorageStatus, type Tag } from '@/lib/api'
+import { Select, SettingsView, Switch } from '@/components/stripe/views'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -42,21 +43,17 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1>Settings</h1>
-        <p className="mt-1 text-sm">Appearance, tags, export, storage, calendar, and the browser extension.</p>
-      </div>
+    <SettingsView title="Settings" description="Appearance, tags, export, storage, calendar, and the browser extension.">
       <Card className="space-y-3">
         <h2>Appearance</h2>
-        <p className="text-sm text-muted">Desk is the quieter paper. Day is the brighter one.</p>
+        <p className="text-sm text-muted">Light is the default workspace. Dark uses the same layout with a deeper surface.</p>
         <div className="flex flex-wrap gap-x-6 gap-y-4">
           {themes.map((item) => (
             <button
               key={item.id}
               type="button"
               aria-pressed={theme === item.id}
-              className={`pb-1 text-left ${theme === item.id ? 'border-b-2 border-foreground' : 'border-b border-transparent'}`}
+              className={`rounded-md border px-3 py-2 text-left ${theme === item.id ? 'border-accent bg-selected' : 'border-border'}`}
               onClick={() => chooseTheme(item.id)}
             >
               <span className="mb-2 flex gap-1" aria-hidden="true">
@@ -77,36 +74,31 @@ export function SettingsPage() {
               <span>Timezone</span>
               <Input value={prefs.timezone} onChange={(event) => setPrefs({ ...prefs, timezone: event.target.value })} />
             </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={prefs.reminder_emails_enabled}
-                onChange={(event) => setPrefs({ ...prefs, reminder_emails_enabled: event.target.checked })}
-              />
-              Email reminders
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={prefs.daily_digest_enabled}
-                onChange={(event) => setPrefs({ ...prefs, daily_digest_enabled: event.target.checked })}
-              />
-              Daily digest
-            </label>
+            <Switch
+              id="reminder-emails"
+              label="Email reminders"
+              checked={prefs.reminder_emails_enabled}
+              onChange={(checked) => setPrefs({ ...prefs, reminder_emails_enabled: checked })}
+            />
+            <Switch
+              id="daily-digest"
+              label="Daily digest"
+              checked={prefs.daily_digest_enabled}
+              onChange={(checked) => setPrefs({ ...prefs, daily_digest_enabled: checked })}
+            />
             <label className="block space-y-1">
               <span>Digest time</span>
               <Input value={prefs.daily_digest_time} onChange={(event) => setPrefs({ ...prefs, daily_digest_time: event.target.value })} />
             </label>
             <label className="block space-y-1">
               <span>Landing page</span>
-              <select
-                className="w-full"
+              <Select
                 value={prefs.landing_page}
                 onChange={(event) => setPrefs({ ...prefs, landing_page: event.target.value })}
               >
                 <option value="today">Today</option>
                 <option value="dashboard">Dashboard</option>
-              </select>
+              </Select>
             </label>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -291,6 +283,6 @@ export function SettingsPage() {
           ))}
         </ul>
       </Card>
-    </div>
+    </SettingsView>
   )
 }

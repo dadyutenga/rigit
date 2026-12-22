@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, type TodayData } from '@/lib/api'
 import { todayISO } from '@/lib/dates'
+import { Badge, OverviewPage, Spinner } from '@/components/stripe/views'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
@@ -32,14 +33,10 @@ export function TodayPage() {
     return () => window.removeEventListener('rigit-data-changed', refresh)
   }, [])
 
-  if (!data) return <p className="text-sm text-muted">{error || 'Loading today…'}</p>
+  if (!data) return error ? <p className="text-sm text-danger">{error}</p> : <Spinner label="Loading today" />
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1>Today</h1>
-        <p className="mt-1 text-sm">{data.date}</p>
-      </div>
+    <OverviewPage title="Today" description={data.date}>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       <Card className="space-y-3">
         <h2>Due and overdue</h2>
@@ -52,6 +49,7 @@ export function TodayPage() {
               onChange={() => void api.updateTask(task.id, { status: task.status === 'done' ? 'todo' : 'done' }).then(load)}
             />
             <Link to={`/tasks/${task.id}`}>{task.title}</Link>
+            {data.overdue_tasks.some((item) => item.id === task.id) ? <Badge tone="danger">Overdue</Badge> : <Badge>Due today</Badge>}
           </label>
         ))}
       </Card>
@@ -119,6 +117,6 @@ export function TodayPage() {
         </Button>
         {saved ? <p className="text-sm text-muted">{saved}</p> : null}
       </Card>
-    </div>
+    </OverviewPage>
   )
 }

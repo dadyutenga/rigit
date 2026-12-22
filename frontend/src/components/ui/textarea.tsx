@@ -5,7 +5,7 @@ export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTex
   return (
     <textarea
       className={cn(
-        'min-h-32 w-full rounded-none border-0 border-b border-[color:var(--color-input-border)] bg-transparent px-0 py-2 text-base text-foreground outline-none placeholder:text-[color:var(--color-subtlest)] focus:border-foreground',
+        'min-h-32 w-full rounded-md border border-[color:var(--color-input-border)] bg-card px-3 py-2 text-sm text-foreground outline-none placeholder:text-[color:var(--color-subtlest)] focus:border-accent focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_20%,transparent)]',
         className,
       )}
       {...props}

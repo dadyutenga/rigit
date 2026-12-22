@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, type Folder, type KnowledgeItem, type VoiceClip } from '@/lib/api'
+import { Chip } from '@/components/stripe/views'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -90,9 +91,9 @@ export function KnowledgePage() {
       ) : null}
       <div className="flex flex-wrap gap-2">
         {types.map((item) => (
-          <Button key={item} size="sm" variant={type === item ? 'selected' : 'outline'} onClick={() => setParams(item === 'all' ? {} : { type: item })}>
+          <Chip key={item} selected={type === item} onClick={() => setParams(item === 'all' ? {} : { type: item })}>
             {item.charAt(0).toUpperCase() + item.slice(1)}
-          </Button>
+          </Chip>
         ))}
       </div>
       <div className="flex flex-wrap gap-2">

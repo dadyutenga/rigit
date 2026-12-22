@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { flushOfflineQueue } from '@/lib/api'
 import { listFailed, listQueue } from '@/lib/offline'
+import { Banner } from '@/components/stripe/views'
 
 export function OfflineBanner() {
   const [offline, setOffline] = useState(!navigator.onLine)
@@ -45,11 +46,11 @@ export function OfflineBanner() {
   if (!offline && pending === 0 && failed.length === 0 && !notice) return null
 
   return (
-    <div className="border-b border-border px-4 py-2 text-sm text-danger">
+    <Banner tone={failed.length > 0 || offline ? 'caution' : 'info'}>
       {offline ? 'You are offline. What is already here stays readable, and new changes will sync later.' : null}
       {!offline && pending > 0 ? `${pending} change${pending === 1 ? '' : 's'} waiting to sync.` : null}
       {failed.length > 0 ? ` ${failed[0]}` : null}
       {notice ? ` ${notice}` : null}
-    </div>
+    </Banner>
   )
 }

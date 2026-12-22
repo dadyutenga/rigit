@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthProvider'
 import { PasswordField } from '@/components/PasswordField'
+import { SignInView } from '@/components/stripe/views'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -41,18 +42,15 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background px-6 py-16 md:px-16">
-      <div className="max-w-md">
-        <p className="font-serif text-3xl tracking-tight">RigIT</p>
-        <h1 className="mt-10">
-          {needsSetup ? 'Make this desk yours' : 'Open the desk'}
-        </h1>
-        <p className="mt-3 max-w-sm text-muted">
-          {needsSetup
-            ? 'This copy is private. Enter the owner email and a password of at least 10 characters.'
-            : 'A private place to write things down and find them again.'}
-        </p>
-        <form className="mt-8 space-y-5" onSubmit={onSubmit}>
+    <SignInView
+      title={needsSetup ? 'Create the owner account' : 'Sign in to RigIT'}
+      description={
+        needsSetup
+          ? 'This copy is private. Enter the owner email and a password of at least 10 characters.'
+          : 'A private place to write things down and find them again.'
+      }
+    >
+        <form className="space-y-4" onSubmit={onSubmit}>
           <div className="space-y-1">
             <Label htmlFor="email">Email</Label>
             <Input
@@ -98,17 +96,14 @@ export function LoginPage() {
             />
           ) : (
             <p className="text-sm">
-              <Link to="/forgot" className="text-muted underline-offset-4 hover:text-foreground hover:underline">
-                Forgot password
-              </Link>
+              <Link to="/forgot">Forgot password</Link>
             </p>
           )}
           {error ? <p className="text-sm text-danger">{error}</p> : null}
-          <Button type="submit" disabled={pending}>
+          <Button type="submit" className="w-full" disabled={pending}>
             {pending ? 'Opening…' : needsSetup ? 'Create account' : 'Sign in'}
           </Button>
         </form>
-      </div>
-    </div>
+    </SignInView>
   )
 }

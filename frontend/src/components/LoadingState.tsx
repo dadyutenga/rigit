@@ -1,8 +1,5 @@
+import { Spinner } from '@/components/stripe/views'
+
 export function LoadingState({ label = 'Loading…' }: { label?: string }) {
-  return (
-    <div className="loading-state" role="status" aria-live="polite">
-      <span className="loading-spinner" aria-hidden="true" />
-      <span>{label}</span>
-    </div>
-  )
+  return <Spinner label={label} />
 }

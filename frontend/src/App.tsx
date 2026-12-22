@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import { api } from '@/lib/api'
 import { AuthProvider, useAuth } from '@/auth/AuthProvider'
 import { AppLayout } from '@/layouts/AppLayout'
@@ -27,6 +27,16 @@ import { TasksPage } from '@/pages/TasksPage'
 import { TemplatesPage } from '@/pages/TemplatesPage'
 import { TrashPage } from '@/pages/TrashPage'
 import { LoadingState } from '@/components/LoadingState'
+
+function NotFoundPage() {
+  return (
+    <div className="space-y-3">
+      <h1>Page not found</h1>
+      <p className="text-sm text-muted">That address is not part of RigIT.</p>
+      <Link to="/today">Back to Today</Link>
+    </div>
+  )
+}
 
 function ProtectedApp() {
   const { user, loading } = useAuth()
@@ -102,7 +112,9 @@ export default function App() {
           <Route path="/archive" element={<ArchivePage />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Route>
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </AuthProvider>
   )
